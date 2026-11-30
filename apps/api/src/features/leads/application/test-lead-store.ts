@@ -13,6 +13,7 @@ export type TestDealer = {
   name: string;
   pendingCount: number;
   ghlLocationId?: string;
+  manualAssignment?: boolean;
 };
 
 export type TestLead = {
@@ -29,6 +30,7 @@ export type TestLead = {
   purchaseTimeline: string;
   status: 'pending' | 'sent';
   hasUnhandledReengagement?: boolean;
+  manualAssignment?: boolean;
   messageText: string;
   createdAt: string;
 };
@@ -61,17 +63,15 @@ export const testDealers: TestDealer[] = [
   { id: 'dealer-lucki-mazda', code: 'LUCKI-MAZDA', name: 'Lucki Mazda of Woodbridge', pendingCount: 0, ghlLocationId: LUCKI_MAZDA_LOCATION_ID },
   { id: 'dealer-carhub-stafford', code: 'CARHUB-STAFFORD', name: 'CarHub Stafford', pendingCount: 0, ghlLocationId: CARHUB_STAFFORD_LOCATION_ID },
   { id: 'dealer-alpha-motorsports', code: 'ALPHA-MOTORSPORTS', name: 'Alpha Motorsports of Manassas', pendingCount: 0, ghlLocationId: ALPHA_MOTORSPORTS_LOCATION_ID },
-  { id: EASTERN_DEALER_IDS.rosedale, code: 'DLR-EAST-ROSE', name: 'Easterns Rosedale', pendingCount: 0 },
-  { id: EASTERN_DEALER_IDS.laurel, code: 'DLR-EAST-LAUR', name: 'Easterns Laurel', pendingCount: 1 },
-  { id: EASTERN_DEALER_IDS.sterling, code: 'DLR-EAST-STER', name: 'Easterns Sterling', pendingCount: 0 },
+  { id: EASTERN_DEALER_IDS.rosedale, code: 'DLR-EAST-ROSE', name: 'Easterns Rosedale', pendingCount: 0, manualAssignment: true },
+  { id: EASTERN_DEALER_IDS.laurel, code: 'DLR-EAST-LAUR', name: 'Easterns Laurel', pendingCount: 1, manualAssignment: true },
+  { id: EASTERN_DEALER_IDS.sterling, code: 'DLR-EAST-STER', name: 'Easterns Sterling', pendingCount: 0, manualAssignment: true },
   { id: 'dealer-arlington-woodbridge', code: 'ARL-WOOD', name: 'Arlington Motors of Woodbridge', pendingCount: 0, ghlLocationId: ARLINGTON_WOODBRIDGE_LOCATION_ID },
   { id: 'dealer-koons-fred', code: 'KOONS-FRED', name: 'Koons de Fredericksburg', pendingCount: 0, ghlLocationId: KOONS_FREDERICKSBURG_LOCATION_ID },
   { id: 'dealer-koons-fred-eng', code: 'KOONS-FRED-ENG', name: 'Koons Automotive of Fredericksburg', pendingCount: 0, ghlLocationId: KOONS_FREDERICKSBURG_EN_LOCATION_ID },
   { id: 'dealer-koons-culpeper', code: 'KOONS-CULPEPER', name: 'Koons Automotive of Culpeper', pendingCount: 0, ghlLocationId: KOONS_CULPEPER_LOCATION_ID },
-  { id: 'dealer-action-cars-es', code: 'ACTION-CARS-ES', name: 'Action Pre Owned Cars Español', pendingCount: 0, ghlLocationId: ACTION_CARS_LOCATION_ID },
-  { id: 'dealer-action-cars-en', code: 'ACTION-CARS-EN', name: 'Action Pre Owned Cars English', pendingCount: 0, ghlLocationId: ACTION_CARS_LOCATION_ID },
-  { id: 'dealer-easterns-millersville', code: 'EAST-MILLERSVILLE', name: 'Easterns Millersville', pendingCount: 0, ghlLocationId: EASTERN_MILLERSVILLE_LOCATION_ID },
-  { id: 'dealer-easterns-frederick', code: 'EAST-FREDERICK', name: 'Easterns Frederick', pendingCount: 0, ghlLocationId: EASTERN_FREDERICK_LOCATION_ID },
+  { id: 'dealer-easterns-millersville', code: 'EAST-MILLERSVILLE', name: 'Easterns Millersville', pendingCount: 0, ghlLocationId: EASTERN_MILLERSVILLE_LOCATION_ID, manualAssignment: true },
+  { id: 'dealer-easterns-frederick', code: 'EAST-FREDERICK', name: 'Easterns Frederick', pendingCount: 0, ghlLocationId: EASTERN_FREDERICK_LOCATION_ID, manualAssignment: true },
 ];
 
 export const testLead: TestLead = {
@@ -123,6 +123,7 @@ export const easternsTestLead: TestLead = {
   documents: '',
   purchaseTimeline: '',
   status: 'pending',
+  manualAssignment: true,
   hasUnhandledReengagement: false,
   messageText: 'Andres Felipe +15550001111 SUV, Pagara en cash / de contado.',
   createdAt: '2026-08-24T15:00:00.000Z',
@@ -266,15 +267,16 @@ export function deleteTestLead(leadId: string, dealerId: string): TestDeleteLead
 
 export function reassignTestLead(leadId: string, currentDealerId: string, targetDealerId: string): boolean {
   const lead = [testLead, smartMergeTestLead, easternsTestLead, ...manualTestLeads].find((item) => item.id === leadId);
+  const currentDealer = getTestDealer(currentDealerId);
   const targetDealer = getTestDealer(targetDealerId);
-  if (!lead || lead.status !== 'pending' || lead.dealerId !== currentDealerId || !targetDealer || currentDealerId === targetDealerId) {
+  if (!lead || lead.status !== 'pending' || lead.dealerId !== currentDealerId || !currentDealer?.manualAssignment || !targetDealer || targetDealer.manualAssignment || currentDealerId === targetDealerId) {
     return false;
   }
-  const currentDealer = getTestDealer(currentDealerId);
-  if (currentDealer) currentDealer.pendingCount = Math.max(0, currentDealer.pendingCount - 1);
+  currentDealer.pendingCount = Math.max(0, currentDealer.pendingCount - 1);
   targetDealer.pendingCount += 1;
   lead.dealerId = targetDealer.id;
   lead.dealerName = targetDealer.name;
+  lead.manualAssignment = false;
   return true;
 }
 

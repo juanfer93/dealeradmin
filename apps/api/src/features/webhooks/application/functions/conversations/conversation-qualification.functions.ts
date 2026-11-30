@@ -434,6 +434,7 @@ export class ConversationQualificationFunctions {
     waitingWindowAttempts?: number | string | null,
   ): { status: 'partial' | 'ready' | 'waiting_window'; nextAttemptAt: string | null } {
     const isEasterns = source === 'easterns' && dealer.routing_config?.group === 'Easterns';
+    const manualAssignment = dealer.routing_config?.assignment_mode === 'manual';
     const hasLocation = Boolean(location.city || location.state || location.easterns_zone || location.zip_code);
     const routingReady = Boolean(
       hasMinimumRoutingQualification({ real_name: snapshot.real_name, phone: snapshot.phone, vehicle_type: snapshot.vehicle_type, advisor_handoff_requested: snapshot.advisor_handoff_requested })
@@ -462,7 +463,7 @@ export class ConversationQualificationFunctions {
           : new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString(),
       };
     }
-    if (isEasterns && !hasLocation) return { status: 'partial', nextAttemptAt: null };
+    if (isEasterns && !manualAssignment && !hasLocation) return { status: 'partial', nextAttemptAt: null };
     // A routing-ready conversation must always enter the five-cycle recovery
     // contract before it can be queued. This also covers old partial/stale
     // rows whose first active reconciliation discovers the missing fields.
@@ -521,10 +522,13 @@ export class ConversationQualificationFunctions {
       [leadId, sourceDealer.id],
     ) as ExistingDealerLead[];
     const current = existing[0];
-    const usesEasternsGeorouting = source === 'easterns' && sourceDealer.routing_config?.group === 'Easterns';
+    const manualAssignment = sourceDealer.routing_config?.assignment_mode === 'manual';
+    const usesEasternsGeorouting = !manualAssignment && source === 'easterns' && sourceDealer.routing_config?.group === 'Easterns';
     const georoutingService = this.georoutingService;
     if (usesEasternsGeorouting && !georoutingService) throw new ServiceUnavailableException('Georouting service is not available');
-    const routing = usesEasternsGeorouting
+    const routing = manualAssignment
+      ? { dealerId: sourceDealer.id, reason: 'Easterns paused: manual dealer assignment required' }
+      : usesEasternsGeorouting
       ? await georoutingService!.resolveDealer(
         { ...location, qualification_memory: snapshot.qualification_memory },
         runner,
@@ -548,7 +552,7 @@ export class ConversationQualificationFunctions {
       `INSERT INTO lead_dealers
         (lead_id, dealer_id, vehicle_type, down_payment, identification, bank_account, purchase_timeline, documents,
         easterns_zone, assigned_dealer_id, routing_override, routing_reason, routing_status, status, message_text, has_unhandled_reengagement, reengagement_count, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'resolved', $13, $14, $15, $17::int, CURRENT_TIMESTAMP)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CASE WHEN $18::boolean THEN 'manual_assignment' ELSE 'resolved' END, $13, $14, $15, $17::int, CURRENT_TIMESTAMP)
        ON CONFLICT (lead_id, dealer_id) DO UPDATE SET
          vehicle_type = COALESCE(NULLIF(EXCLUDED.vehicle_type, ''), lead_dealers.vehicle_type),
          down_payment = COALESCE(NULLIF(EXCLUDED.down_payment, ''), lead_dealers.down_payment),
@@ -568,7 +572,7 @@ export class ConversationQualificationFunctions {
       [
         leadId, sourceDealer.id, snapshot.vehicle_type, visibleDownPayment(snapshot.down_payment, sourceDealer.name || source), snapshot.identification,
         snapshot.bank_account, snapshot.purchase_timeline, snapshot.documents, location.easterns_zone || '', assignedDealerId,
-        current?.routing_override ?? false, routingReason, reengagement || current?.status !== 'sent' ? 'pending' : 'sent', messageText, hasUnhandledReengagement, reengagement, reengagement ? 1 : 0,
+        manualAssignment || Boolean(current?.routing_override), routingReason, reengagement || current?.status !== 'sent' ? 'pending' : 'sent', messageText, hasUnhandledReengagement, reengagement, reengagement ? 1 : 0, manualAssignment,
       ],
     );
   }

@@ -5,6 +5,7 @@ export type Dealer = {
   code: string;
   name: string;
   pendingCount: number;
+  manualAssignment?: boolean;
 };
 
 export type Lead = {
@@ -27,6 +28,7 @@ export type Lead = {
   purchaseTimeline: string | null;
   reengagementCount?: number | null;
   status: LeadStatus;
+  manualAssignment?: boolean;
   messageText: string;
   createdAt: string;
 };

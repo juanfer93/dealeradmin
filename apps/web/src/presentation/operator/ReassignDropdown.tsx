@@ -5,24 +5,20 @@ import { isPortfolioMode, portfolioWriteBlockedMessage } from '../../infrastruct
 import { useLanguage } from '../../lib/i18n';
 import { reassignLead } from '../../infrastructure/operator/lead-actions-api';
 
-const EASTERN_DEALERS = [
-  { id: 'd1111111-1111-1111-1111-111111111111', name: 'Rosedale' },
-  { id: 'd2222222-2222-2222-2222-222222222222', name: 'Laurel' },
-  { id: 'd3333333-3333-3333-3333-333333333333', name: 'Sterling' },
-] as const;
-
 type ReassignDropdownProps = {
   leadId: string;
   currentDealerId: string;
+  dealers: Array<{ id: string; name: string; manualAssignment?: boolean }>;
+  enabled?: boolean;
   onReassigned: () => Promise<void> | void;
 };
 
-export function ReassignDropdown({ leadId, currentDealerId, onReassigned }: ReassignDropdownProps) {
+export function ReassignDropdown({ leadId, currentDealerId, dealers, enabled = false, onReassigned }: ReassignDropdownProps) {
   const { language, t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const options = EASTERN_DEALERS.filter((dealer) => dealer.id !== currentDealerId);
-  if (!EASTERN_DEALERS.some((dealer) => dealer.id === currentDealerId)) return null;
+  const options = dealers.filter((dealer) => dealer.id !== currentDealerId && !dealer.manualAssignment);
+  if (!enabled || options.length === 0) return null;
 
   async function handleChange(targetDealerId: string) {
     if (!targetDealerId) return;

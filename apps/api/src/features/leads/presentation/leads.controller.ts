@@ -22,7 +22,6 @@ import { AuthService } from '../../auth/application/auth.service';
 import { copyTestLead, deleteTestLead, getTestManualLeads, isTestLeadDeleted, testDealers, testLead, smartMergeTestLead, easternsTestLead, updateTestLeadStatus, reassignTestLead, updateTestLead } from '../application/test-lead-store';
 import { CopyLeadService } from '../application/copy-lead.service';
 import { ConversationWebhookService } from '../../webhooks/application/conversation-webhook.service';
-import { EASTERN_DEALER_IDS } from '../../routing/domain/services/georouting.service';
 import { buildManualLeadMessage } from '../domain/manual-message-builder';
 import { normalizeDownPayment } from '../domain/down-payment';
 import { normalizePhone } from '../domain/phone-normalizer';
@@ -103,6 +102,7 @@ export class LeadsController {
          ld.lead_id AS id,
          d.id AS "dealerId",
          d.name AS "dealerName",
+         d.routing_config->>'assignment_mode' = 'manual' AS "manualAssignment",
          CONCAT_WS(' ', l.first_name, l.last_name) AS name,
          COALESCE(NULLIF(l.canonical_phone, ''), (
            SELECT NULLIF(c_phone.qualification_snapshot->>'phone', '')
@@ -163,6 +163,7 @@ export class LeadsController {
          d.id,
          d.code,
          d.name,
+         d.routing_config->>'assignment_mode' = 'manual' AS "manualAssignment",
          COUNT(ld.lead_id) FILTER (WHERE ld.status = 'pending' AND COALESCE(ld.routing_status, 'resolved') <> 'not_qualified' AND NOT COALESCE(ld.has_unhandled_reengagement, false))::int AS "pendingCount"
        FROM dealers d
        LEFT JOIN lead_dealers ld ON COALESCE(ld.assigned_dealer_id, ld.dealer_id) = d.id
@@ -746,11 +747,6 @@ export class LeadsController {
     if (body.currentDealerId === body.targetDealerId) {
       throw new BadRequestException('The target dealer must be different');
     }
-    const easternDealerIds: string[] = [...Object.values(EASTERN_DEALER_IDS)];
-    if (!easternDealerIds.includes(body.currentDealerId) || !easternDealerIds.includes(body.targetDealerId)) {
-      throw new BadRequestException('Only Easterns dealers can be reassigned from this queue');
-    }
-
     if (process.env.NODE_ENV === 'test' && process.env.E2E_USE_DATABASE !== 'true') {
       if (!reassignTestLead(leadId, body.currentDealerId, body.targetDealerId)) {
         throw new BadRequestException('Lead not found or cannot be reassigned');
@@ -760,14 +756,16 @@ export class LeadsController {
 
     if (!this.dataSource) throw new UnauthorizedException('Lead data is unavailable');
     const dealers = await this.dataSource.query(
-      `SELECT id, name
+      `SELECT id, name, routing_config->>'assignment_mode' AS assignment_mode
        FROM dealers
-       WHERE id = ANY($1::uuid[]) AND active = true AND routing_config->>'group' = 'Easterns'`,
+       WHERE id = ANY($1::uuid[]) AND active = true`,
       [[body.currentDealerId, body.targetDealerId]],
-    ) as Array<{ id: string; name: string }>;
-    if (dealers.length !== 2) throw new BadRequestException('Easterns dealers are not available');
+    ) as Array<{ id: string; name: string; assignment_mode: string | null }>;
+    if (dealers.length !== 2) throw new BadRequestException('The source or target dealer is not available');
     const currentDealer = dealers.find((dealer) => dealer.id === body.currentDealerId)!;
     const targetDealer = dealers.find((dealer) => dealer.id === body.targetDealerId)!;
+    if (currentDealer.assignment_mode !== 'manual') throw new BadRequestException('Only paused dealer leads can be reassigned from this queue');
+    if (targetDealer.assignment_mode === 'manual') throw new BadRequestException('The target dealer is paused');
     const result = await this.dataSource.query(
       `UPDATE lead_dealers
        SET assigned_dealer_id = $1,

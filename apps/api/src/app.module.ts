@@ -67,6 +67,7 @@ import { MessengerInvalidRealNames1710000057000 } from './database/migrations/17
 import { EnableArlingtonWhatsApp1710000058000 } from './database/migrations/1710000058000-EnableArlingtonWhatsApp';
 import { DeploymentRegistry1710000059000 } from './database/migrations/1710000059000-DeploymentRegistry';
 import { InvalidWhatsAppProfileNames1710000061000 } from './database/migrations/1710000061000-InvalidWhatsAppProfileNames';
+import { PauseEasternsAndRetireAction1710000062000 } from './database/migrations/1710000062000-PauseEasternsAndRetireAction';
 import { AlphaMotorsportsDealer1710000054000 } from './database/migrations/1710000054000-AlphaMotorsportsDealer';
 import { POSTGRES_EXTRA } from './database/postgres-connection-options';
 
@@ -138,6 +139,7 @@ const databaseModule = TypeOrmModule.forRootAsync({
             EnableArlingtonWhatsApp1710000058000,
             DeploymentRegistry1710000059000,
             InvalidWhatsAppProfileNames1710000061000,
+            PauseEasternsAndRetireAction1710000062000,
           ],
           migrationsRun: true,
           ssl: env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,

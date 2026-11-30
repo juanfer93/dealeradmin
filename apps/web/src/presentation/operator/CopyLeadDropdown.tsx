@@ -2,7 +2,7 @@
 
 import React from 'react';
 
-type CopyDealer = { id: string; name: string };
+type CopyDealer = { id: string; name: string; manualAssignment?: boolean };
 type ReengagementLanguage = 'es' | 'en';
 
 type CopyLeadDropdownProps = {
@@ -18,6 +18,7 @@ type CopyLeadDropdownProps = {
   copyContactLabel?: string;
   contactCopied?: boolean;
   onCopyContact?: () => void;
+  hidden?: boolean;
 };
 
 export function formatReengagedContact(name: string, phone: string, reengagementCount = 1, language: ReengagementLanguage = 'es'): string {
@@ -41,8 +42,10 @@ export function CopyLeadDropdown({
   copyContactLabel,
   contactCopied = false,
   onCopyContact,
+  hidden = false,
 }: CopyLeadDropdownProps) {
-  const targetDealers = dealers.filter((dealer) => dealer.id !== currentDealerId);
+  if (hidden) return null;
+  const targetDealers = dealers.filter((dealer) => dealer.id !== currentDealerId && !dealer.manualAssignment);
 
   return (
     <div className="flex min-w-[150px] flex-wrap gap-2">
