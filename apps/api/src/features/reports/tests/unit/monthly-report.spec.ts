@@ -89,8 +89,8 @@ describe('monthly lead reports', () => {
     const archiveQuery = query.mock.calls.find(([sql]) => String(sql).includes('queue_archived_at'));
     expect(archiveQuery?.[0]).toContain("UPDATE lead_dealers");
     expect(archiveQuery?.[0]).toContain("status = 'sent'");
+    expect(archiveQuery?.[0]).toContain('sent_at < $1');
     expect(archiveQuery?.[1]).toEqual([
-      new Date('2026-10-01T17:00:00.000Z'),
       new Date('2026-11-01T17:00:00.000Z'),
     ]);
     expect(order.indexOf('insert')).toBeGreaterThan(order.indexOf('send'));

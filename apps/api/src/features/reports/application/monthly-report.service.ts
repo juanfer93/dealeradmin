@@ -237,9 +237,8 @@ export class MonthlyReportService {
        SET queue_archived_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
        WHERE status = 'sent'
          AND queue_archived_at IS NULL
-         AND created_at >= $1
-         AND created_at < $2`,
-      [period.start, period.end],
+         AND (sent_at IS NULL OR sent_at < $1)`,
+      [period.end],
     );
   }
 }
