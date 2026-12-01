@@ -1,0 +1,12 @@
+[Unit]
+Description=Send DealerAdmin monthly lead report
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/home/opc/dealeradmin
+TimeoutStartSec=15min
+ExecStart=/usr/bin/sudo -n /usr/bin/docker compose --env-file /home/opc/dealeradmin/.env.oci -f /home/opc/dealeradmin/docker-compose.oci.yml exec -T api pnpm --filter api run:monthly-report
