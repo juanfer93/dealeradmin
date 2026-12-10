@@ -84,11 +84,18 @@ export function normalizeCollectorInput(input: CollectorInput): CollectorOutput 
     // name sent immediately after a greeting.
     return candidate && !/\s/.test(candidate) ? candidate : EMPTY;
   };
+  const openingGreetingName = (transcript: string): string => {
+    const firstLine = String(transcript ?? '').replace(/\r\n?/g, '\n').split('\n').map(clean).find(Boolean) ?? EMPTY;
+    if (!/^(?:hola|hello|hi|hey|buen[oa]s?\s+d[ií]a+s?|buenas?\s+(?:tardes|noches))\b/i.test(firstLine)) return EMPTY;
+    return extractDeclaredRealNameFromText(firstLine, invalidRealNames);
+  };
   const extractedNames = [realNameFromQualificationMemory(memory, invalidRealNames), extractRealNameFromText(rawMessage, { invalidRealNames }), extractRealNameFromText(rawHistory, { invalidRealNames })];
   const nativeWhatsappName = isStaffordWhatsAppVehicleLabel(whatsappContactFallback, input.source, channel)
     ? EMPTY
     : normalizeNativeWhatsappName(whatsappContactFallback, invalidRealNames);
   const whatsappNames = [
+    openingGreetingName(rawMessage),
+    openingGreetingName(rawHistory),
     extractRealNameFromText(rawMessage, { onlyAfterNameQuestion: true, invalidRealNames }),
     extractRealNameFromText(rawHistory, { onlyAfterNameQuestion: true, invalidRealNames }),
     unpromptedWhatsappName(rawMessage),
@@ -205,8 +212,8 @@ export function normalizeCollectorInput(input: CollectorInput): CollectorOutput 
   const docs = mergeDocuments(firstNonEmpty(memoryDocumentFacts, input.documents), [rawHistory, rawMessage].filter(Boolean).join('\n'));
   const identification = firstNonEmpty(docs.id, memoryValue(memory, ['identification', 'id']), input.identification);
   const bankEvidenceSource = conversationalEvidence(rawHistory, rawMessage);
-  const bankAccountNegative = /\b(?:no|sin)\s+(?:tengo|have)\s+(?:una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco)\b/i.test(bankEvidenceSource);
-  const bankAccountPositive = /\b(?:yes|sí|si|yeah|yep|correct|tengo|i\s+(?:have|do(?:\s+have)?))\b[^;!?]{0,50}\b(?:a\s+|an\s+|una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco)\b/i.test(bankEvidenceSource);
+  const bankAccountNegative = /\b(?:no|sin)\s+(?:tengo|have)\s+(?:una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco|cuenta)\b/i.test(bankEvidenceSource);
+  const bankAccountPositive = /\b(?:yes|sí|si|yeah|yep|correct|tengo|i\s+(?:have|do(?:\s+have)?))\b[^;!?]{0,50}\b(?:a\s+|an\s+|una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco|cuenta)\b/i.test(bankEvidenceSource);
   const bankAccountEvidence = bankAccountPositive ? 'yes' : bankEvidenceSource.match(/(?:bank account|cuenta bancaria|cuenta de banco)\s*(?:is|are|:|=)?\s*(yes|sí|si|yeah|yep|correct|tengo|have it|i do|i have|available|no|not|sin|dont|don't|no tengo|i do not|do not have|not available)\b/i)?.[1] ?? (bankAccountNegative ? 'no' : '');
   const bankAccount = yesNo(firstNonEmpty(input.bank_account, bankAccountEvidence, memoryValue(memory, ['bank account', 'bank_account', 'cuenta bancaria', 'cuenta de banco'])));
   const mergedMemory = mergeMemory(memory, { real_name: realName, vehicle: vehicleOwnedWithoutPurchaseIntent ? EMPTY : vehicle, 'down payment': down, previous_financing: previousFinancing, documents: docs.value, timeline });

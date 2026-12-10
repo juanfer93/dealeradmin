@@ -1930,6 +1930,34 @@ describe('normalizeCollectorInput', () => {
     expect(normalizeCollectorInput({ message }).bank_account).toBe('yes');
   });
 
+  it('normalizes Nicole’s WhatsApp declaration and bank account from her complete transcript', () => {
+    const transcript = [
+      'Buenos días mi nombre se Dayanna Santander',
+      'Un auto o un suv',
+      'La verdad no estoy muy segura aún, pero intentemos con un auto',
+      'No he financiado antes',
+      'Como con $1000',
+      'Si es posible esta semana o la otra',
+      'Tengo mi licencia de conducir o mi pasaporte y si tengo una cuenta',
+      'Si, está bien',
+    ].join('\n');
+    const result = normalizeCollectorInput({
+      source: 'fredericksburg',
+      channel: 'whatsapp',
+      contact_name: 'Nicole',
+      profile: { name: 'Nicole 🖤' },
+      phone: '+19732770199',
+      message: transcript,
+      chat_history_log: transcript,
+      vehicle_transcript: transcript,
+    });
+
+    expect(normalizeRealName('mi nombre se Dayanna Santander')).toBe('Dayanna Santander');
+    expect(result.real_name).toBe('Dayanna Santander');
+    expect(result.bank_account).toBe('yes');
+    expect(result.identification).toBe('yes');
+  });
+
   it('replays Hector Castillo history so a reconciler can recover delayed qualification answers', () => {
     const transcript = [
       'Tengo una nisan centra, nisan pronta, perdon, y quiero una troca para uso personal.',
@@ -4017,6 +4045,13 @@ Full name: Jose Eduardo Martins Cabral
     expect(normalizeCollectorInput({ purchase_timeline: 'Quiero Financiar!' }).purchase_timeline).toBe('');
     expect(normalizeCollectorInput({ qualification_memory: 'timeline: Dónde están ubicados102020' }).purchase_timeline).toBe('');
     expect(normalizeCollectorInput({ message: 'Hoy mismo' }).purchase_timeline).toBe('hoy');
+  });
+
+  it('requires purchase context before treating “hoy” in a sentence as the buying timeline', () => {
+    expect(normalizeCollectorInput({ message: 'Hoy comí papas' }).purchase_timeline).toBe('');
+    expect(normalizeCollectorInput({ message: 'Hoy comí papas. Quiero comprar la otra semana' }).purchase_timeline).toBe('próxima semana');
+    expect(normalizeCollectorInput({ message: 'Hoy quiero comprar un carro' }).purchase_timeline).toBe('hoy');
+    expect(normalizeCollectorInput({ message: 'Quiero comprar lo antes posible' }).purchase_timeline).toBe('hoy');
   });
 
   it('does not promote purchase timing from free-form qualification memory', () => {
