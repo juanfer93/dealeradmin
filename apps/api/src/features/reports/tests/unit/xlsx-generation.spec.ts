@@ -202,4 +202,42 @@ describe('Día 6 - generación de reportes XLSX', () => {
     await workbook.xlsx.load(result.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
     expect(workbook.worksheets.map((sheet) => sheet.name)).toEqual(['Dealer Uno']);
   });
+
+  it('ordena los leads del Excel mensual desde el primer día hasta el último del mes', async () => {
+    const monthlyLeads = [
+      {
+        dealer_id: 'dealer-1', dealer_name: 'Dealer Uno', received_at: '2026-09-01T17:00:00.000Z',
+        name: 'Lead Primero', phone: '+15550000001', vehicle_type: 'SUV', down_payment: null,
+        purchase_timeline: null, documents: null, identification: null, bank_account: null, status: 'sent', sent_at: null,
+      },
+      {
+        dealer_id: 'dealer-1', dealer_name: 'Dealer Uno', received_at: '2026-09-15T12:00:00.000Z',
+        name: 'Lead Medio', phone: '+15550000002', vehicle_type: 'SUV', down_payment: null,
+        purchase_timeline: null, documents: null, identification: null, bank_account: null, status: 'sent', sent_at: null,
+      },
+      {
+        dealer_id: 'dealer-1', dealer_name: 'Dealer Uno', received_at: '2026-10-01T16:59:59.000Z',
+        name: 'Lead Último', phone: '+15550000003', vehicle_type: 'SUV', down_payment: null,
+        purchase_timeline: null, documents: null, identification: null, bank_account: null, status: 'sent', sent_at: null,
+      },
+    ];
+    mockQuery
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(monthlyLeads)
+      .mockResolvedValueOnce([{ id: 'dealer-1', name: 'Dealer Uno' }])
+      .mockResolvedValueOnce([]);
+
+    const from = new Date('2026-09-01T17:00:00.000Z');
+    const to = new Date('2026-10-01T17:00:00.000Z');
+    const result = await service.generateMonthlyReport(from, to, 'Reporte leads (Septiembre 2026).xlsx');
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(result.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
+
+    expect(mockQuery.mock.calls[1]?.[0]).toContain('ORDER BY d.name ASC, ld.created_at ASC, ld.id ASC');
+    expect(workbook.getWorksheet('Dealer Uno')?.getColumn(2).values.slice(2)).toEqual([
+      'Lead Primero',
+      'Lead Medio',
+      'Lead Último',
+    ]);
+  });
 });

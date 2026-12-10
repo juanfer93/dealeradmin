@@ -200,7 +200,7 @@ export class ExportReportService {
            JOIN leads l ON l.id = ld.lead_id
            WHERE ld.created_at >= $1 AND ld.created_at < $2
              AND ld.status = 'sent'
-           ORDER BY d.name ASC, ld.created_at DESC`,
+           ORDER BY d.name ASC, ld.created_at ASC, ld.id ASC`,
           [from, to],
         ),
         this.dataSource.query(`SELECT id, name FROM dealers WHERE active = true ORDER BY name ASC`),
