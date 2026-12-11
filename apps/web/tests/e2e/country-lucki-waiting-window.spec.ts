@@ -38,6 +38,7 @@ async function sendWhatsAppMessage(
 }
 
 test('Country Club y Lucki completan los cinco ciclos waiting_window y llegan a queued', async ({ request }) => {
+  test.skip(!process.env.E2E_DATABASE_URL, 'requiere PostgreSQL E2E local con Docker');
   await sendWhatsAppMessage(request, 'country', 'e2e-country-cycles', '+18045550111', 'Country E2E Contact');
   await sendWhatsAppMessage(request, 'lucki', 'e2e-lucki-cycles', '+18045550112', 'Lucki E2E Contact');
 

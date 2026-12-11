@@ -45,15 +45,15 @@ test.describe('Día 4 E2E Tests - Dashboard & Queue Operation', () => {
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/app$/);
 
-    await page.getByRole('button', { name: /^Offlease Fredericksburg\s+\d+$/ }).click();
     const table = page.locator('table');
+    await page.getByRole('button', { name: /^Offlease Fredericksburg\s+\d+$/ }).click();
     await expect(page.getByRole('button', { name: /^Offlease Fredericksburg\s+\d+$/ })).toBeVisible();
     await expect(table).toContainText('Maria Lopez');
     await expect(table).not.toContainText('Andres Felipe');
     await expect(table).not.toContainText('Carlos Mendoza');
 
-    await page.getByRole('button', { name: /^Easterns Laurel\s+\d+$/ }).click();
-    await expect(page.getByRole('button', { name: /^Easterns Laurel\s+\d+$/ })).toBeVisible();
+    await page.getByRole('button', { name: /^Easterns Laurel(?:\s+En pausa)?\s+\d+$/ }).click();
+    await expect(page.getByRole('button', { name: /^Easterns Laurel(?:\s+En pausa)?\s+\d+$/ })).toBeVisible();
     await expect(table).not.toContainText('Maria Lopez');
 
     await page.getByRole('button', { name: /^Offlease Fredericksburg\s+\d+$/ }).click();
@@ -69,7 +69,7 @@ test.describe('Día 4 E2E Tests - Dashboard & Queue Operation', () => {
     await page.click('button[type="submit"]');
     await expect(page).toHaveURL(/\/app$/);
 
-    await expect(page.getByRole('button', { name: /Easterns Millersville\s+\d+/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Easterns Millersville(?:\s+En pausa)?\s+\d+/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /Easterns Nissan of White Marsh\s+\d+/ })).toHaveCount(0);
   });
 
@@ -123,12 +123,12 @@ test.describe('Día 4 E2E Tests - Dashboard & Queue Operation', () => {
     const secondRow = page.locator('tr').filter({ hasText: 'Lead masivo dos E2E' });
     await firstRow.getByRole('checkbox').check();
     await secondRow.getByRole('checkbox').check();
-    const deleteRequest = page.waitForRequest((request) => request.method() === 'DELETE' && new URL(request.url()).pathname.endsWith('/api/leads'));
+    const deleteRequest = page.waitForRequest((request) => request.method() === 'DELETE' && new URL(request.url()).pathname.endsWith('/api/leads/purge'));
     await page.getByRole('button', { name: 'Eliminar seleccionados' }).click();
 
     const warning = page.getByRole('dialog', { name: 'Eliminar leads seleccionados de la base de datos' });
-    await expect(warning).toContainText('2 leads seleccionados');
-    await expect(warning).toContainText('no hay marcha atrás');
+    await expect(warning).toContainText('Vas a eliminar 2 leads');
+    await expect(warning).toContainText('irreversible');
     await warning.getByRole('button', { name: 'Eliminar seleccionados de la BD' }).click();
 
     const request = await deleteRequest;

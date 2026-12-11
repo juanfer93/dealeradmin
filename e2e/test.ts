@@ -4,7 +4,8 @@ export const test = base;
 
 test.beforeEach(async ({ page, request }) => {
   page.on('pageerror', (error) => console.error(`[browser pageerror] ${error.stack || error.message}`));
-  const response = await request.post('http://127.0.0.1:3010/api/test/reset');
+  const webPort = process.env.E2E_WEB_PORT || '3000';
+  const response = await request.post(`http://127.0.0.1:${webPort}/api/test/reset`);
   if (!response.ok()) {
     throw new Error(`Unable to reset E2E fixtures: ${response.status()} ${await response.text()}`);
   }

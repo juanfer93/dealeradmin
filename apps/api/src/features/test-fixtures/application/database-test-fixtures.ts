@@ -77,8 +77,8 @@ export async function resetDatabaseTestFixtures(dataSource: DataSource): Promise
        SELECT seed.id, seed.canonical_phone, seed.first_name, seed.last_name, seed.ghl_contact_id,
               d.ghl_location_id, 'E2E UI Fixture', seed.created_at, CURRENT_TIMESTAMP
        FROM (VALUES
-         ('00000000-0000-0000-0000-000000000101'::uuid, '+15559876543', 'Maria', 'Lopez', 'e2e-ui-maria', 'DLR-FRED-001', '2026-08-21T12:00:00Z'::timestamptz),
-         ('00000000-0000-0000-0000-000000000102'::uuid, '+15551234567', 'Carlos', 'Mendoza', 'e2e-ui-carlos', 'DLR-STAFF-001', '2026-08-21T12:05:00Z'::timestamptz),
+         ('00000000-0000-0000-0000-000000000101'::uuid, '+15559876543', 'Maria', 'Lopez', 'e2e-ui-maria', 'FRED', '2026-08-21T12:00:00Z'::timestamptz),
+         ('00000000-0000-0000-0000-000000000102'::uuid, '+15551234567', 'Carlos', 'Mendoza', 'e2e-ui-carlos', 'STAFFORD', '2026-08-21T12:05:00Z'::timestamptz),
          ('00000000-0000-0000-0000-000000000103'::uuid, '+15550001111', 'Andres', 'Felipe', 'e2e-ui-andres', 'DLR-EAST-LAUR', '2026-08-24T15:00:00Z'::timestamptz)
        ) AS seed(id, canonical_phone, first_name, last_name, ghl_contact_id, dealer_code, created_at)
        INNER JOIN dealers d ON d.code = seed.dealer_code`,
@@ -93,8 +93,8 @@ export async function resetDatabaseTestFixtures(dataSource: DataSource): Promise
               'E2E UI fixture', 'resolved', 'pending', seed.message_text, false,
               seed.created_at, CURRENT_TIMESTAMP
        FROM (VALUES
-         ('00000000-0000-0000-0000-000000000101'::uuid, 'DLR-FRED-001', 'Sedan', '', 'Maria Lopez +15559876543 Sedan.', '2026-08-21T12:00:00Z'::timestamptz),
-         ('00000000-0000-0000-0000-000000000102'::uuid, 'DLR-STAFF-001', 'Sedan', '', 'Carlos Mendoza +15551234567 Sedan.', '2026-08-21T12:05:00Z'::timestamptz),
+         ('00000000-0000-0000-0000-000000000101'::uuid, 'FRED', 'Sedan', '', 'Maria Lopez +15559876543 Sedan.', '2026-08-21T12:00:00Z'::timestamptz),
+         ('00000000-0000-0000-0000-000000000102'::uuid, 'STAFFORD', 'Sedan', '', 'Carlos Mendoza +15551234567 Sedan.', '2026-08-21T12:05:00Z'::timestamptz),
          ('00000000-0000-0000-0000-000000000103'::uuid, 'DLR-EAST-LAUR', 'SUV', 'Pagara en cash / de contado', 'Andres Felipe +15550001111 SUV, Pagara en cash / de contado.', '2026-08-24T15:00:00Z'::timestamptz)
        ) AS seed(lead_id, dealer_code, vehicle_type, down_payment, message_text, created_at)
        INNER JOIN dealers d ON d.code = seed.dealer_code`,
