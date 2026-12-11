@@ -61,15 +61,25 @@ export function extractTimeline(message: string): string {
     }
   }
   const customerEvidence = conversationalEvidence(timingSource);
-  const date = customerEvidence.match(/\b(?:\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i)?.[0];
+  // A customer may state the buying window, then append a follow-up question
+  // in the same Messenger message (for example, “Esta semana, pero quisiera
+  // más detalles…?”). The generic evidence filter drops question lines, so
+  // preserve an explicit leading purchase window from those mixed messages.
+  const leadingWeeklyAnswers = timingSource.split(/\r?\n/)
+    .map(clean)
+    .filter((line) => !line.includes('¿') && /\?/.test(line))
+    .map((line) => line.match(/^\s*((?:this week|esta semana)\b)/i)?.[1] ?? EMPTY)
+    .filter(Boolean);
+  const timelineEvidence = [customerEvidence, ...leadingWeeklyAnswers].filter(Boolean).join('; ');
+  const date = timelineEvidence.match(/\b(?:\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i)?.[0];
   if (date) return timelineDate(date);
   // Conversation histories contain the dealer's own prompts. Never infer a
   // customer's purchase date from a date that appears only in a bot question
   // such as “are you buying this week?”. Keep the month-only answer handling
   // above, which uses the preceding question solely as context for that reply.
-  const evidence = EXPLICIT_MONTH_TIMING.test(customerEvidence)
-    ? customerEvidence
-    : customerEvidence.replace(new RegExp(`\\b(?:${MONTH_NAMES_PATTERN})\\b`, 'gi'), ' ');
+  const evidence = EXPLICIT_MONTH_TIMING.test(timelineEvidence)
+    ? timelineEvidence
+    : timelineEvidence.replace(new RegExp(`\\b(?:${MONTH_NAMES_PATTERN})\\b`, 'gi'), ' ');
   const explicitRelativeTiming = evidence.match(/\b(?:this weekend|este fin de semana|el fin de semana|este finde|el finde|la otra semana)\b/i)?.[0];
   if (explicitRelativeTiming) return normalizeTimeline(explicitRelativeTiming);
   const findTiming = (text: string): string => text.match(/\b(?:tomorrow|today|ma[ñn]ana|hoy|now if possible|if possible now|ahora si se puede|si es posible ahora|asap|as soon as possible|immediately|inmediato|para ya|de una|ahora mismo|right now|at this moment|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda|this week|esta semana|this month|este mes|este mea|esta mes|next week|pr[oó]xima? semana|siguiente semana|next month|pr[oó]ximo mes|siguiente mes|(?:el\s+)?mes que viene|mes entrante|el otro mes|otro mes|end of next month|a (?:fines?|finales?) del otro mes|a (?:fines?|finales?) del pr[oó]ximo mes|para (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes|within \d+ days?|en \d+ d[ií]as?|in \d+ (?:days?|weeks?|months?)|en \d+ (?:d[ií]as?|semanas?|mes(?:es)?)|in a month|en un mes|in two weeks|en dos semanas|jan(?:uary)?|enero|feb(?:ruary)?|febrero|mar(?:ch)?|marzo|apr(?:il)?|abril|may|mayo|jun(?:e)?|junio|jul(?:y)?|julio|aug(?:ust)?|agosto|sep(?:t(?:ember|iembre)?|tiembre)|setiembre|septiembre|oct(?:ober)?|octubre|nov(?:ember)?|noviembre|dec(?:ember)?|diciembre)\b/i)?.[0] ?? EMPTY;
@@ -166,7 +176,7 @@ export function mergeDocuments(current: string, message: string): { value: strin
     }
     return '';
   };
-  const id = standaloneIdentification ? 'yes' : answer('id\\b|tax[ -]?(?:id|identification)\\b|taxpayer id\\b|identification\\b|identificación\\b|driver.?s license\\b|license\\b|licencia\\b|itin\\b|passport\\b|pasaporte\\b');
+  const id = standaloneIdentification ? 'yes' : answer('id\\b|tax[ -]?(?:id|identification)\\b|taxpayer id\\b|identification\\b|identificaci[oó]n\\b|driver.?s license\\b|license\\b|licencia\\b|itin\\b|passport\\b|pasaporte\\b');
   const income = answer('proof of income|income proof|prueba de ingresos|comprobante de ingresos|constancias? de trabajo|employment letters?|estados? de cuenta|account statements?|bank statements?|financial statements?|pay ?checks?|pay stubs?|check stubs?|personal checks?|cheques? de pagos?|me pagan (?:con|en) cheques?|cobro (?:con|en)?\s*cheques?|recibo (?:el |mi )?pago en cheques?|cheques? de n[oó]mina|talones? de pago|colillas? de cheques?|recibos? de n[oó]mina|bank account|cuenta bancaria|cuenta de banco');
   const parts = [...new Set(clean(current).split(';').map(clean).filter(Boolean))];
   if (id && !/\b(?:id|tax[ -]?(?:id|identification)|taxpayer id|identification|identificación|license|licencia)\s*:/i.test(current) && !/\b(?:id|tax[ -]?(?:id|identification)|taxpayer id|identification|identificación|license|licencia)\b/i.test(current)) parts.push(`identification: ${id}`);

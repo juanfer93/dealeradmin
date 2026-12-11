@@ -5,6 +5,7 @@ const webPort = process.env.E2E_WEB_PORT || '3000';
 export default defineConfig({
   testDir: './',
   testMatch: ['e2e/**/*.spec.ts', 'apps/web/tests/e2e/**/*.spec.ts'],
+  testIgnore: ['**/.worktrees/**', '**/apps/api/**'],
   fullyParallel: false,
   workers: 1,
   forbidOnly: !!process.env.CI,

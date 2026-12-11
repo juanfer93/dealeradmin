@@ -606,11 +606,15 @@ const tradeIn = (text) => {
 };
 const downFrom = (text) => {
   const source = stripNonConversationMetadata(String(text ?? ''))
+    // A question about qualifying for “$0 de inicial” is not a declaration
+    // that the buyer has no down payment. Remove that question before looking
+    // for both zero-down evidence and numeric answers in the same history.
+    .replace(/^[^\r\n]*\$0\b[^\r\n]*\b(?:down|enganche|pago\s+inicial|inicial)\b[^\r\n]*[?¿][^\r\n]*$/gim, ' ')
     .replace(/\r\n?/g, '\n')
     // Dates such as "the 23rd" are not down-payment amounts.
     .replace(/\b\d+(?:st|nd|rd|th)\b/gi, ' ')
     .trim();
-  if (!source || campaign) return '';
+  if (!source.trim() || campaign) return '';
   if (noDownPaymentResponse.test(source)) return 'No down payment';
   // In conversational Spanish, "unos 700 a mil" means an approximate
   // qualifying amount up to $1,000, not two amounts multiplied by "mil".
@@ -906,8 +910,12 @@ const timelineFrom = (text) => {
   // Histories include the bot's own questions. Only customer statements may
   // establish a purchase date; month-only answers still use the prompt above
   // as context to distinguish a purchase month from a name.
-  const customerEvidence = conversationalEvidence(source);
   const lines = source.split(/\r?\n/).map(clean).filter(Boolean);
+  const leadingWeeklyAnswers = lines
+    .filter((line) => !line.includes('¿') && /\?/.test(line))
+    .map((line) => line.match(/^\s*((?:this week|esta semana)\b)/i)?.[1] || '')
+    .filter(Boolean);
+  const customerEvidence = [conversationalEvidence(source), ...leadingWeeklyAnswers].filter(Boolean).join('; ');
   for (let index = 0; index < lines.length; index += 1) {
     const monthOnly = timelineMonthKey(lines[index]) && new RegExp(`^\\s*(?:${monthNamesPattern})\\s*[.!?]*$`, 'i').test(lines[index]);
     if (monthOnly && lines.slice(Math.max(0, index - 3), index).some((line) => timelineQuestion.test(line))) return timelineMonthKey(lines[index]);
@@ -964,8 +972,31 @@ const documentStatus = (pattern, memoryAliases, custom) => {
   if (/\b(?:tengo|have)\s+cheques?\s+de\s+pagos?\b/i.test(conversational)) return 'yes';
   if (/(?:\b(?:yes|s[ií]|correct)\b[^.!?\n]{0,30}\b(?:license|licencia)\b|\b(?:license|licencia)\b[^.!?\n]{0,30}\b(?:yes|s[ií]|correct)\b)/i.test(conversational)
     && /license|licencia/i.test(pattern)) return 'yes';
-  const conversationalContext = conversational.match(new RegExp(`(?:${positive}|${negative})[^!?]{0,160}(?:${pattern})|(?:${pattern})[^!?]{0,160}(?:${positive}|${negative})`, 'i'))?.[0] || '';
-  const conversationalStatus = yesNo(conversationalContext);
+  const answerPattern = `(?<![\\p{L}\\p{N}_])(?:no\\s+(?:(?:lo|la|los|las)\\s+)?tengo|do not have|don't have|dont have|not available|no|nó|sin|not|yes|sí|si|yeah|yep|correct|tengo|have it|i do|i have|available)(?![\\p{L}\\p{N}_])`;
+  const documentMatches = [...conversational.matchAll(new RegExp(pattern, 'giu'))];
+  const allAnswerMatches = [...conversational.matchAll(new RegExp(answerPattern, 'giu'))];
+  const negativeMatches = allAnswerMatches.filter((answer) => /^(?:no|nó|sin|not|do not have|don't have|dont have|not available)/i.test(answer[0]));
+  const answerMatches = allAnswerMatches.filter((answer) => {
+    if (!/^(?:yes|sí|si|yeah|yep|correct|tengo|have it|i do|i have|available)/i.test(answer[0])) return true;
+    const answerStart = answer.index ?? 0;
+    const answerEnd = answerStart + answer[0].length;
+    return !negativeMatches.some((negativeAnswer) => {
+      const negativeStart = negativeAnswer.index ?? 0;
+      const negativeEnd = negativeStart + negativeAnswer[0].length;
+      return answerStart >= negativeStart && answerEnd <= negativeEnd;
+    });
+  });
+  const nearestAnswer = documentMatches.flatMap((document) => answerMatches
+    .map((answer) => {
+      const documentStart = document.index ?? 0;
+      const documentEnd = documentStart + document[0].length;
+      const answerStart = answer.index ?? 0;
+      const answerEnd = answerStart + answer[0].length;
+      return { answer, distance: answerEnd <= documentStart ? documentStart - answerEnd : answerStart >= documentEnd ? answerStart - documentEnd : 0 };
+    })
+    .filter(({ distance }) => distance <= 160))
+    .sort((left, right) => left.distance - right.distance)[0]?.answer[0] || '';
+  const conversationalStatus = nearestAnswer ? yesNo(nearestAnswer) : '';
   if (conversationalStatus) return conversationalStatus;
   if (new RegExp(pattern, 'i').test(conversational) && !new RegExp(`\\b(?:${negative})\\b`, 'i').test(conversational)) return 'yes';
   const memory = [memoryValue(memoryAliases), memoryValue(['documents', 'docs', 'documentos'])].filter(Boolean);
@@ -1113,7 +1144,7 @@ const transcriptTimeline = first(timelineFrom(rawMessage), timelineFrom(rawHisto
 // Do not trust stale custom fields or generated memory to invent a purchase
 // timeline; accept only customer transcript evidence.
 const rawTimeline = transcriptTimeline;
-const identification = documentStatus('id\\b|identification\\b|identificación\\b|driver.?s license\\b|license\\b|licencia\\b|itin\\b|passport\\b|pasaporte\\b', ['identification', 'id', 'itin', 'passport', 'pasaporte'], inputData.identification || inputData.documents);
+const identification = documentStatus('id\\b|identification\\b|identificaci[oó]n\\b|driver.?s license\\b|license\\b|licencia\\b|itin\\b|passport\\b|pasaporte\\b', ['identification', 'id', 'itin', 'passport', 'pasaporte'], inputData.identification || inputData.documents);
 const income = documentStatus('proof of income|income proof|prueba de ingresos|comprobante de ingresos|estados? de cuenta|account statements?|bank statements?|financial statements?|pay ?checks?|pay stubs?|check stubs?|cheques? de pagos?|me pagan (?:con|en) cheques?|recibo (?:el |mi )?pago en cheques?|cheques? de n[oó]mina|talones? de pago|colillas? de cheques?|recibos? de n[oó]mina|bank account|cuenta bancaria|cuenta de banco', ['income', 'proof of income', 'estados de cuenta', 'account statements', 'bank statements', 'check stubs', 'bank account', 'cuenta bancaria', 'cuenta de banco'], inputData.documents);
 const bankEvidenceSource = conversationalEvidence(rawMessage, rawHistory);
 const bankAccountNegative = /\b(?:no|sin)\s+(?:tengo|have)\s+(?:una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco)\b/i.test(bankEvidenceSource);

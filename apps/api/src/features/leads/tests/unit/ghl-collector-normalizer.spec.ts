@@ -129,6 +129,29 @@ describe('HighLevel collector custom-code normalizer', () => {
     });
   });
 
+  it('keeps Clever Díaz’s buying week, down payment, and identification while marking income proof unavailable', () => {
+    const transcript = [
+      '¿Cuáles son los requisitos para calificar para $0 de inicial?',
+      'Un especialista puede revisar las opciones de pago inicial según su situación; no puedo confirmar requisitos para $0 de inicial. ¿Qué tipo de vehículo busca: sedán, SUV o camioneta?',
+      'La verdad he estado buscando un Dodge charger',
+      '¡Excelente! Un Dodge Charger. ¿Cuál es el mejor número de teléfono para contactarlo?',
+      '571 263 9578',
+      'Tengo 1000 de inicial',
+      'Esta semana, pero quisiera más detalles de cómo es el proceso?',
+      'Tengo identificacion pero comprobante de ingresos no lo tengo a mano',
+      'Disculpe, donde puedo conseguir el comprobante de ingresos?',
+    ].join('\n');
+
+    expect(execute({
+      source: 'alpha', channel: 'messenger', contact_name: 'Clever Díaz',
+      phone: '+15712639578', message: transcript, chat_history_log: transcript,
+      qualification_memory: 'vehicle: Dodge Charger; down payment: 1000',
+    })).toMatchObject({
+      vehicle_type: 'Dodge Charger', down_payment: '1000', purchase_timeline: 'esta semana',
+      identification: 'yes', has_identification: 'yes', has_income_proof: 'no',
+    });
+  });
+
   it('keeps a concrete purchase date ahead of model browsing intent', () => {
     expect(execute({ message: 'Quiero ver los modelos y comprar este mes' }).purchase_timeline).toBe('este mes');
   });

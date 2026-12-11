@@ -1958,6 +1958,32 @@ describe('normalizeCollectorInput', () => {
     expect(result.identification).toBe('yes');
   });
 
+  it('keeps the buying week and Spanish identification when the buyer appends a process question', () => {
+    const transcript = [
+      '¿Cuáles son los requisitos para calificar para $0 de inicial?',
+      'Un especialista puede revisar las opciones de pago inicial según su situación; no puedo confirmar requisitos para $0 de inicial. ¿Qué tipo de vehículo busca: sedán, SUV o camioneta?',
+      'La verdad he estado buscando un Dodge charger',
+      '¡Excelente! Un Dodge Charger. ¿Cuál es el mejor número de teléfono para contactarlo?',
+      '571 263 9578',
+      'Tengo 1000 de inicial',
+      'Esta semana, pero quisiera más detalles de cómo es el proceso?',
+      'Tengo identificacion pero comprobante de ingresos no lo tengo a mano',
+      'Disculpe, donde puedo conseguir el comprobante de ingresos?',
+    ].join('\n');
+    const result = normalizeCollectorInput({
+      source: 'alpha', channel: 'messenger', contact_name: 'Clever Díaz',
+      phone: '+15712639578', message: transcript, chat_history_log: transcript,
+      qualification_memory: 'vehicle: Dodge Charger; down payment: 1000',
+    });
+
+    expect(result).toMatchObject({
+      vehicle_type: 'Dodge Charger', down_payment: '1000', purchase_timeline: 'esta semana',
+      identification: 'yes', has_identification: 'yes', has_income_proof: 'no',
+    });
+    expect(result.documents).toContain('identification: yes');
+    expect(result.documents).toContain('proof of income: no');
+  });
+
   it('replays Hector Castillo history so a reconciler can recover delayed qualification answers', () => {
     const transcript = [
       'Tengo una nisan centra, nisan pronta, perdon, y quiero una troca para uso personal.',
