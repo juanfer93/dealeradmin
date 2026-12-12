@@ -89,7 +89,7 @@ const SINGLE_WORD_NAME_BLOCKLIST = /^(?:ok(?:ay|ey)?|si|s[ií]|sim|yes|no|yeah|y
 const NAME_DECLARATION = /(?:me llamo|mi nombre (?:es|se llama|se)|soy|yo soy|my name is|my name['’]s|i am|i['’]m|this is|call me(?!\s+at\b)|ll[aá]mame)\s+([a-záéíóúüñ][a-záéíóúüñ' -]{1,80})/i;
 const MISWRITTEN_NAME_DECLARATION = /\b(?:mi|my)\s+(?:number|n[uú]mero)\s+(?:es|is)\s+([\p{L}][\p{L}'’-]*)/iu;
 const DECLARED_NAME_CONTINUATION = /\s+(?:y|and|pero)\s+(?=(?:me|yo|estoy|ando|voy|busco|buscando|quiero|necesito|tengo|puedo|podr[ií]a|looking|i|my|the|a|un|una)\b)/i;
-const NAME_QUESTION = /(?:__NAME_PROMPT__|what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre)/i;
+const NAME_QUESTION = /(?:__NAME_PROMPT__|what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre|con\s+qui[eé]n\s+tengo\s+el\s+gusto)/i;
 export const PHONE_LIKE_TEXT = /\b(?:mi|my)\s+(?:n[uú]mero|number|phone|tel[eé]fono|telephone|contact)\b/i;
 const REAL_NAME_TOKEN = "[\\p{L}\\p{M}]+(?:[-'][\\p{L}\\p{M}]+)*";
 const REAL_NAME_PATTERN = new RegExp(`^${REAL_NAME_TOKEN}(?:\\s+${REAL_NAME_TOKEN})*$`, 'u');

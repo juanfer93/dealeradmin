@@ -213,7 +213,8 @@ export function normalizeCollectorInput(input: CollectorInput): CollectorOutput 
   const identification = firstNonEmpty(docs.id, memoryValue(memory, ['identification', 'id']), input.identification);
   const bankEvidenceSource = conversationalEvidence(rawHistory, rawMessage);
   const bankAccountNegative = /\b(?:no|sin)\s+(?:tengo|have)\s+(?:una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco|cuenta)\b/i.test(bankEvidenceSource);
-  const bankAccountPositive = /\b(?:yes|sí|si|yeah|yep|correct|tengo|i\s+(?:have|do(?:\s+have)?))\b[^;!?]{0,50}\b(?:a\s+|an\s+|una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco|cuenta)\b/i.test(bankEvidenceSource);
+  const bankAccountPositive = /\b(?:yes|sí|si|yeah|yep|correct|tengo|i\s+(?:have|do(?:\s+have)?))\b[^;!?]{0,50}\b(?:a\s+|an\s+|una?\s+)?(?:bank account|cuenta bancaria|cuenta de banco|cuenta)\b/i.test(bankEvidenceSource)
+    || /\bcuenta de banco\b[^;!?]{0,24}\b(?:id|identificaci[oó]n|todo|tamb[ié]n)\b/i.test(bankEvidenceSource);
   const bankAccountEvidence = bankAccountPositive ? 'yes' : bankEvidenceSource.match(/(?:bank account|cuenta bancaria|cuenta de banco)\s*(?:is|are|:|=)?\s*(yes|sí|si|yeah|yep|correct|tengo|have it|i do|i have|available|no|not|sin|dont|don't|no tengo|i do not|do not have|not available)\b/i)?.[1] ?? (bankAccountNegative ? 'no' : '');
   const bankAccount = yesNo(firstNonEmpty(input.bank_account, bankAccountEvidence, memoryValue(memory, ['bank account', 'bank_account', 'cuenta bancaria', 'cuenta de banco'])));
   const mergedMemory = mergeMemory(memory, { real_name: realName, vehicle: vehicleOwnedWithoutPurchaseIntent ? EMPTY : vehicle, 'down payment': down, previous_financing: previousFinancing, documents: docs.value, timeline });

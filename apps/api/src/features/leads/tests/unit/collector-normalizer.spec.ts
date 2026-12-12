@@ -20,6 +20,41 @@ const normalizeCollectorInput = (input: Parameters<typeof normalizeCollectorInpu
 });
 
 describe('normalizeCollectorInput', () => {
+  it('keeps an explicit Spanish sports car preference instead of a later advisor handoff reply', () => {
+    const result = normalizeCollectorInput({
+      source: 'arlington',
+      channel: 'whatsapp',
+      real_name: 'Carlos Mena',
+      phone: '+17577075142',
+      message: 'Cuenta de banco id todo',
+      chat_history_log: [
+        'Para comenzar, ¿con quién tengo el gusto?',
+        'Carlos mena',
+        'Tienen carros deportivos ?',
+        'Nop solo busco deportivo',
+        '4000',
+        'Este mes',
+        'Si tengo todo',
+        'Cuenta de banco id todo',
+        'Perfecto, Carlos. Un asesor te confirmará qué deportivos hay disponibles.',
+      ].join('\n'),
+      qualification_memory: 'real_name: Carlos Mena; vehicle: Quiere hablar con un asesor; down payment: 4000',
+      down_payment: '4000',
+      purchase_timeline: 'Este mes',
+      identification: 'yes',
+      bank_account: '',
+      documents: 'identification: yes; proof of income: yes',
+    });
+
+    expect(result).toMatchObject({
+      real_name: 'Carlos Mena',
+      vehicle_type: 'Deportivo',
+      bank_account: 'yes',
+      qualification_complete: true,
+      missing_qualification: [],
+    });
+  });
+
   it('rejects a greeting or unverified WhatsApp profile label while retaining the contact name', () => {
     const greeting = normalizeCollectorInput({ channel: 'whatsapp', profile: { name: 'Buenas' }, message: 'Hola buenas', chat_history_log: 'Hola buenas' });
     const unpromptedValidProfile = normalizeCollectorInput({
