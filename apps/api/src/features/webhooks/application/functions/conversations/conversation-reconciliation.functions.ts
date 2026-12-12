@@ -16,8 +16,8 @@ import { extractDeclaredMessengerName, learnInvalidMessengerNames, learnInvalidW
 
 const DOWN_PAYMENT_PROMPT = /\b(?:down|payment|enganche|pago\s+inicial|pago\s+de\s+entrada|inicial)\b/i;
 const DOWN_PAYMENT_QUESTION = /\b(?:cu[aá]nto|con\s+cu[aá]nto|how\s+much|approximately|aproximadamente|disponible|available|contar[ií]as|tendr[ií]as)\b/i;
-const NAME_PROMPT = /(?:what(?:'s| is)?\s+(?:your|the)\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre)/i;
-const MESSENGER_NAME_PROMPT = /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre)/i;
+const NAME_PROMPT = /(?:what(?:'s| is)?\s+(?:your|the)\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre|con\s+qui[eé]n\s+tengo\s+el\s+gusto)/i;
+const MESSENGER_NAME_PROMPT = /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre|con\s+qui[eé]n\s+tengo\s+el\s+gusto)/i;
 
 function isDownPaymentPrompt(value: unknown): boolean {
   const prompt = clean(value);

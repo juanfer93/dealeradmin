@@ -3,6 +3,53 @@ import { ConversationReconciliationFunctions } from '../../application/functions
 import { GHL_SOURCE_CONFIG } from '../../application/functions/conversations/conversation-webhook.config';
 
 describe('ConversationReconciliationFunctions', () => {
+  it('replays the Arlington Spanish name prompt and keeps the full WhatsApp name', async () => {
+    const query = vi.fn(async (sql: string) => {
+      if (sql.includes('SELECT c.id, c.channel')) return [{
+        id: 'conversation-arlington-carlos-name',
+        channel: 'whatsapp',
+        ghl_location_id: GHL_SOURCE_CONFIG.arlington.locationId,
+        ghl_contact_id: 'arlington-carlos-name-contact',
+        ghl_conversation_id: 'arlington-carlos-name-thread',
+        status: 'partial',
+        qualification_snapshot: { real_name: 'Carlos', phone: '+17577075142', qualification_complete: false, language: 'es' },
+        location_snapshot: { city: null, state: null, zip_code: null, easterns_zone: null },
+        ready_at: null,
+        next_attempt_at: null,
+        last_message_at: '2026-12-12T15:00:00.000Z',
+        waiting_window_attempts: 0,
+        lead_id: 'lead-arlington-carlos-name',
+        canonical_phone: '+17577075142',
+        first_name: 'Carlos',
+        last_name: '',
+      }];
+      if (sql.includes('SELECT cm.body')) return [
+        { body: '¡Hola! Para comenzar, ¿con quién tengo el gusto?', direction: 'outbound', occurred_at: '2026-12-12T14:00:00.000Z' },
+        { body: 'Carlos mena', direction: 'inbound', occurred_at: '2026-12-12T14:00:10.000Z' },
+        { body: 'Tienen carros deportivos ?', direction: 'inbound', occurred_at: '2026-12-12T14:01:00.000Z' },
+        { body: 'Nop solo busco deportivo', direction: 'inbound', occurred_at: '2026-12-12T14:01:10.000Z' },
+      ];
+      return [];
+    });
+    const runner = { connect: vi.fn(), startTransaction: vi.fn(), commitTransaction: vi.fn(), rollbackTransaction: vi.fn(), release: vi.fn(), isTransactionActive: true, query };
+    const qualification = {
+      resolveLocation: vi.fn().mockResolvedValue({ city: null, state: null, zip_code: null, easterns_zone: null }),
+      findSourceDealer: vi.fn().mockResolvedValue({ id: 'dealer-arlington', timezone: 'America/New_York', routing_config: {} }),
+      statusForConversation: vi.fn().mockReturnValue({ status: 'partial', nextAttemptAt: null }),
+      syncLeadDealer: vi.fn(),
+    };
+    const reconciliation = new ConversationReconciliationFunctions(
+      { createQueryRunner: () => runner } as never,
+      qualification as never,
+      { createQueuedPauseEvent: vi.fn(), dispatchQueuedPauseEvent: vi.fn() } as never,
+    );
+
+    await reconciliation.reconcileConversation('conversation-arlington-carlos-name', new Date('2026-12-12T15:01:00.000Z'), true, false, true);
+
+    const conversationUpdate = query.mock.calls.find(([sql]) => sql.includes('UPDATE conversations') && sql.includes('qualification_snapshot')) as [string, unknown[]] | undefined;
+    expect(JSON.parse(String(conversationUpdate?.[1]?.[2]))).toMatchObject({ real_name: 'Carlos Mena', vehicle_type: 'Deportivo' });
+  });
+
   it('keeps manually corrected qualification fields when older transcript evidence is replayed', async () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('SELECT c.id, c.channel')) return [{

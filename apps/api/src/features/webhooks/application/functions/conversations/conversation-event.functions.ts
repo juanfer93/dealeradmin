@@ -195,7 +195,7 @@ export class ConversationEventFunctions {
           const body = String(item.body ?? '').replace(/\r\n?/g, '\n').trim();
           if (!body) return [];
           if (item.direction === 'outbound') {
-            return /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre)/i.test(body)
+            return /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre|con\s+qui[eé]n\s+tengo\s+el\s+gusto)/i.test(body)
               ? ['__NAME_PROMPT__']
               : [];
           }
@@ -205,7 +205,7 @@ export class ConversationEventFunctions {
       const messengerNameMemoryTranscript = evidenceMessages.map((item) => {
         const body = String(item.body ?? '').replace(/\r\n?/g, '\n').trim();
         if (!body) return '';
-        if (item.direction === 'outbound') return /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre)/i.test(body) ? '__NAME_PROMPT__' : '__OUTBOUND__';
+        if (item.direction === 'outbound') return /(?:what(?:'s| is)?\s+(?:your|the)\s+name|full\s+name|what\s+should\s+i\s+call|how\s+do\s+you\s+(?:call|go by)|c[oó]mo\s+te\s+llamas|cu[aá]l\s+es\s+tu\s+nombre|dime\s+tu\s+nombre|con\s+qui[eé]n\s+tengo\s+el\s+gusto)/i.test(body) ? '__NAME_PROMPT__' : '__OUTBOUND__';
         return `__INBOUND__ ${body}`;
       }).filter(Boolean).join('\n');
       const now = controlledNow ?? currentLocalNow();
