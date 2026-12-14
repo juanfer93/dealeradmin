@@ -8,14 +8,10 @@ import type { GeoroutingService } from '../../../../routing/domain/services/geor
 import {
   CONVERSATION_STABILIZATION_MS,
   GHL_SOURCE_CONFIG,
-  INCOMPLETE_QUALIFICATION_WINDOW_HOURS,
-  OUT_OF_WINDOW_QUALIFICATION_WINDOW_HOURS,
-  QUALIFICATION_RULE_TIMEZONE,
   STALE_PHONE_REENTRY_DAYS,
-  WAITING_WINDOW_MAX_ATTEMPTS,
-  WAITING_WINDOW_RETRY_INTERVAL_MS,
 } from './conversation-webhook.config';
-import { plusHours, safePhone, withinDispatchWindow } from './conversation-webhook.helpers';
+import { safePhone } from './conversation-webhook.helpers';
+import { hasCompleteHandoffDetails, INCOMPLETE_WAITING_WINDOW_DURATION_MS, nextWaitingWindowAttemptAt, waitingWindowCadence } from './waiting-window-cadence';
 import { UnresolvedLocationException } from './conversation-webhook.errors';
 import type {
   ConversationRow,
@@ -296,6 +292,7 @@ export class ConversationQualificationFunctions {
   async upsertConversation(runner: QueryRunner, input: { leadId: string; locationId: string; contactId: string; conversationId: string; channel: string; occurredAt: string; dealerId?: string }): Promise<ConversationRow> {
     const existing = await runner.query(
       `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
+              next_attempt_at, waiting_window_attempts, waiting_window_started_at,
               created_at, first_message_at,
               last_message_at,
               partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at,
@@ -315,6 +312,7 @@ export class ConversationQualificationFunctions {
     if (input.dealerId) {
       const siblingRows = await runner.query(
         `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
+                next_attempt_at, waiting_window_attempts, waiting_window_started_at,
                 created_at, first_message_at, last_message_at,
                 partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at
          FROM conversations
@@ -356,7 +354,7 @@ export class ConversationQualificationFunctions {
       `INSERT INTO conversations (lead_id, ghl_location_id, ghl_contact_id, ghl_conversation_id, channel, first_message_at, last_message_at)
        VALUES ($1, $2, $3, $4, $5, $6, $6)
        ON CONFLICT (ghl_location_id, ghl_contact_id, ghl_conversation_id) DO NOTHING
-       RETURNING id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at, created_at, first_message_at, last_message_at,
+       RETURNING id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at, next_attempt_at, waiting_window_attempts, waiting_window_started_at, created_at, first_message_at, last_message_at,
                  partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at`,
       [input.leadId, input.locationId, input.contactId, input.conversationId, input.channel, input.occurredAt],
     ) as ConversationRow[];
@@ -366,6 +364,7 @@ export class ConversationQualificationFunctions {
     // continue through the existing-conversation path without duplicating it.
     const concurrent = await runner.query(
       `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
+              next_attempt_at, waiting_window_attempts, waiting_window_started_at,
               created_at, first_message_at,
               last_message_at,
               partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at,
@@ -430,7 +429,7 @@ export class ConversationQualificationFunctions {
     source: SourceKey,
     now: Date,
     phase: 'capture' | 'due',
-    readyAt?: string | null,
+    windowStartedAt?: string | null,
     waitingWindowAttempts?: number | string | null,
   ): { status: 'partial' | 'ready' | 'waiting_window'; nextAttemptAt: string | null } {
     const isEasterns = source === 'easterns' && dealer.routing_config?.group === 'Easterns';
@@ -443,46 +442,19 @@ export class ConversationQualificationFunctions {
     if (phase === 'capture') {
       return { status: 'waiting_window', nextAttemptAt: new Date(now.getTime() + CONVERSATION_STABILIZATION_MS).toISOString() };
     }
-    // A routing-ready lead must still receive every reconciliation cycle. The
-    // snapshot's qualification_complete flag means the lead can be routed;
-    // it must not bypass the five-cycle recovery window. The due workflow
-    // passes the current cycle count here so recovered/old conversations also
-    // re-enter waiting_window instead of jumping straight to queued.
-    if (waitingWindowAttempts !== undefined
-      && waitingWindowAttempts !== null
-      && Number(waitingWindowAttempts) < WAITING_WINDOW_MAX_ATTEMPTS) {
-      const retryDelayHours = withinDispatchWindow(QUALIFICATION_RULE_TIMEZONE, now)
-        ? INCOMPLETE_QUALIFICATION_WINDOW_HOURS
-        : OUT_OF_WINDOW_QUALIFICATION_WINDOW_HOURS;
-      const windowStart = readyAt ? new Date(readyAt) : now;
-      const windowDueAt = Number.isNaN(windowStart.getTime()) ? plusHours(now, retryDelayHours) : plusHours(windowStart, retryDelayHours);
-      return {
-        status: 'waiting_window',
-        nextAttemptAt: windowDueAt > now
-          ? windowDueAt.toISOString()
-          : new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString(),
-      };
+    const cadence = waitingWindowCadence(snapshot);
+    const start = windowStartedAt ? new Date(windowStartedAt).getTime() : Number.NaN;
+    const age = Number.isFinite(start) ? Math.max(0, now.getTime() - start) : 0;
+    const attempts = waitingWindowAttempts == null ? 0 : Number(waitingWindowAttempts);
+    const complete = hasCompleteHandoffDetails(snapshot);
+    const terminal = complete
+      ? attempts >= cadence.maxAttempts
+      : age >= INCOMPLETE_WAITING_WINDOW_DURATION_MS;
+    if (!terminal) {
+      return { status: 'waiting_window', nextAttemptAt: nextWaitingWindowAttemptAt(snapshot, now, windowStartedAt) };
     }
     if (isEasterns && !manualAssignment && !hasLocation) return { status: 'partial', nextAttemptAt: null };
-    // A routing-ready conversation must always enter the five-cycle recovery
-    // contract before it can be queued. This also covers old partial/stale
-    // rows whose first active reconciliation discovers the missing fields.
-    // The first due cycle starts the same five-minute cadence as a fresh
-    // capture; it must never jump directly from partial to queued.
-    if (waitingWindowAttempts === undefined || waitingWindowAttempts === null) {
-      return {
-        status: 'waiting_window',
-        nextAttemptAt: new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString(),
-      };
-    }
-    if (snapshot.qualification_complete) return { status: 'ready', nextAttemptAt: null };
-    const delayHours = withinDispatchWindow(QUALIFICATION_RULE_TIMEZONE, now)
-      ? INCOMPLETE_QUALIFICATION_WINDOW_HOURS
-      : OUT_OF_WINDOW_QUALIFICATION_WINDOW_HOURS;
-    const windowStart = readyAt ? new Date(readyAt) : now;
-    const windowDueAt = Number.isNaN(windowStart.getTime()) ? plusHours(now, delayHours) : plusHours(windowStart, delayHours);
-    if (windowDueAt <= now) return { status: 'ready', nextAttemptAt: null };
-    return { status: 'waiting_window', nextAttemptAt: windowDueAt.toISOString() };
+    return { status: 'ready', nextAttemptAt: null };
   }
 
   async resolveLocation(runner: QueryRunner, transcript: string): Promise<LocationSnapshot> {

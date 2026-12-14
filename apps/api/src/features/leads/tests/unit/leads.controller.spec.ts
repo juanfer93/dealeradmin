@@ -223,6 +223,31 @@ describe('LeadsController queue read', () => {
     expect(dataSource.query.mock.calls[0]?.[0]).toContain("$1 <> 'sent' OR ld.queue_archived_at IS NULL");
     expect(dataSource.query.mock.calls[0]?.[0]).not.toContain('DELETE FROM');
   });
+
+  it('returns confirmed Meta WhatsApp provenance without changing the dealer queue', async () => {
+    process.env.NODE_ENV = 'production';
+    const dataSource = {
+      query: vi.fn()
+        .mockResolvedValueOnce([{ id: '11111111-1111-4111-8111-111111111111', dealerId: 'dealer-1', status: 'pending' }, { id: '22222222-2222-4222-8222-222222222222', dealerId: 'dealer-2', status: 'pending' }])
+        .mockResolvedValueOnce([{ id: 'dealer-1' }, { id: 'dealer-2' }])
+        .mockResolvedValueOnce([{ count: 0 }])
+        .mockResolvedValueOnce([{ leadId: '11111111-1111-4111-8111-111111111111', rawPayload: { whatsapp_referral: { source_type: 'Ad', source_id: 'ad-1', ctwa_clid: 'click-1' } } }]),
+    };
+    const controller = new LeadsController(
+      dataSource as never,
+      { verifySession: vi.fn(() => true) } as never,
+      { execute: vi.fn() } as never,
+      { queueLeadForBotSilence: vi.fn() } as never,
+    );
+
+    const result = await controller.list({ cookies: {} } as never, 'pending');
+
+    expect(result.leads).toMatchObject([
+      { id: '11111111-1111-4111-8111-111111111111', dealerId: 'dealer-1', status: 'pending', origin: 'meta_whatsapp_ad', metaAdId: 'ad-1' },
+      { id: '22222222-2222-4222-8222-222222222222', dealerId: 'dealer-2', status: 'pending', origin: 'unconfirmed', metaAdId: null },
+    ]);
+    expect(dataSource.query.mock.calls[3]?.[0]).toContain("LOWER(c.channel) LIKE '%whatsapp%'");
+  });
 });
 
 describe('LeadsController lead editing', () => {

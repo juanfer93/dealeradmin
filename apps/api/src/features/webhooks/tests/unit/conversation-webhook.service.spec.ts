@@ -3,9 +3,6 @@ import {
   ConversationWebhookService,
   CONVERSATION_STABILIZATION_MS,
   GHL_SOURCE_CONFIG,
-  INCOMPLETE_QUALIFICATION_WINDOW_HOURS,
-  OUT_OF_WINDOW_QUALIFICATION_WINDOW_HOURS,
-  QUALIFICATION_RULE_TIMEZONE,
 } from '../../application/conversation-webhook.service';
 import { normalizeCollectorInput } from '../../../leads/domain/collector-normalizer';
 import { getTestConversationEvents, resetTestConversationEvents } from '../../application/test-conversation-store';
@@ -40,7 +37,7 @@ describe('ConversationWebhookService', () => {
     }).statusForConversation(testSnapshot, location, dealer, source, now, phase, readyAt, waitingWindowAttempts);
   }
 
-  const completeSnapshot = { phone: '+13015550123', vehicle_type: 'SUV', qualification_complete: true };
+  const completeSnapshot = { phone: '+13015550123', vehicle_type: 'SUV', down_payment: '2000', purchase_timeline: 'this month', qualification_complete: true };
   const incompleteSnapshot = { phone: '+13015550123', vehicle_type: 'SUV', qualification_complete: false };
   const staffordVehicleOnlySnapshot = { phone: '+13015550123', vehicle_type: 'SUV', down_payment: '', purchase_timeline: '', qualification_complete: false };
   const staffordWithDownSnapshot = { phone: '+13015550123', vehicle_type: 'SUV', down_payment: '2000', purchase_timeline: '', qualification_complete: false };
@@ -1290,22 +1287,22 @@ describe('ConversationWebhookService', () => {
     }
   });
 
-  it('keeps Stafford in the common incomplete window after stabilization when down is missing', () => {
+  it('schedules the first incomplete check 30 minutes after the window opens', () => {
     const now = new Date('2026-09-11T14:00:15.000Z');
     expect(evaluateStatus(staffordVehicleOnlySnapshot, easternsLocation, { timezone: 'America/New_York', routing_config: {} }, 'stafford', now, 'due', '2026-09-11T14:00:00.000Z'))
-      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:05:15.000Z' });
+      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:30:00.000Z' });
   });
 
   it.each(['country', 'lucki'] as const)('moves %s through the waiting window after native WhatsApp qualification', (source) => {
     const now = new Date('2026-09-11T14:00:15.000Z');
     expect(evaluateStatus({ phone: '+13015550123', vehicle_type: 'SUV', down_payment: '', qualification_complete: false }, easternsLocation, { timezone: 'America/New_York', routing_config: {} }, source, now, 'due', '2026-09-11T14:00:00.000Z'))
-      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:05:15.000Z' });
+      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:30:00.000Z' });
   });
 
-  it('keeps Stafford in the common overnight window when down is missing', () => {
+  it('keeps the same 30-minute cadence overnight', () => {
     const now = new Date('2026-09-11T20:00:15.000Z');
     expect(evaluateStatus(staffordVehicleOnlySnapshot, easternsLocation, { timezone: 'America/New_York', routing_config: {} }, 'stafford', now, 'due', '2026-09-11T20:00:00.000Z'))
-      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T20:05:15.000Z' });
+      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T20:30:00.000Z' });
   });
 
   it('keeps Stafford WhatsApp partial when the vehicle is missing', () => {
@@ -1364,33 +1361,40 @@ describe('ConversationWebhookService', () => {
     const now = new Date('2026-09-11T14:00:00.000Z');
     const result = evaluateStatus(completeSnapshot, easternsLocation, easternsDealer, 'easterns', now, 'due', '2026-09-11T14:00:00.000Z', 0);
 
-    expect(result).toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:30:00.000Z' });
+    expect(result).toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:05:00.000Z' });
   });
 
-  it('keeps incomplete conversations until the dealer-local qualification window expires', () => {
+  it('keeps incomplete conversations until two hours have elapsed', () => {
     const now = new Date('2026-09-11T14:29:59.000Z');
     const result = evaluateStatus(incompleteSnapshot, easternsLocation, easternsDealer, 'easterns', now, 'due', '2026-09-11T14:00:00.000Z');
 
     expect(result.status).toBe('waiting_window');
-    expect(result.nextAttemptAt).toBe('2026-09-11T14:34:59.000Z');
-    expect(INCOMPLETE_QUALIFICATION_WINDOW_HOURS).toBe(0.5);
+    expect(result.nextAttemptAt).toBe('2026-09-11T14:30:00.000Z');
+    expect(evaluateStatus(incompleteSnapshot, easternsLocation, easternsDealer, 'easterns', new Date('2026-09-11T16:00:00.000Z'), 'due', '2026-09-11T14:00:00.000Z', 3))
+      .toEqual({ status: 'ready', nextAttemptAt: null });
   });
 
-  it('uses the three-hour overnight rule for incomplete conversations', () => {
+  it('uses two hours for incomplete conversations overnight', () => {
     const now = new Date('2026-09-11T20:00:00.000Z');
     const result = evaluateStatus(incompleteSnapshot, easternsLocation, easternsDealer, 'easterns', now, 'due', '2026-09-11T20:00:00.000Z');
 
     expect(result.status).toBe('waiting_window');
-    expect(result.nextAttemptAt).toBe('2026-09-11T20:05:00.000Z');
-    expect(OUT_OF_WINDOW_QUALIFICATION_WINDOW_HOURS).toBe(3);
+    expect(result.nextAttemptAt).toBe('2026-09-11T20:30:00.000Z');
   });
 
-  it('uses Colombia time for the qualification window regardless of dealer timezone', () => {
+  it('uses the same 30-minute schedule regardless of dealer timezone', () => {
     const now = new Date('2026-09-11T19:30:00.000Z');
     const result = evaluateStatus(incompleteSnapshot, easternsLocation, { timezone: 'America/New_York', routing_config: {} }, 'easterns', now, 'due', now.toISOString());
 
-    expect(QUALIFICATION_RULE_TIMEZONE).toBe('America/Bogota');
-    expect(result.nextAttemptAt).toBe('2026-09-11T19:35:00.000Z');
+    expect(result.nextAttemptAt).toBe('2026-09-11T20:00:00.000Z');
+  });
+
+  it('uses the fast schedule with or without documents once the handoff fields are complete', () => {
+    const now = new Date('2026-09-11T14:00:00.000Z');
+    for (const documents of ['', 'identification: yes, income proof: yes']) {
+      expect(evaluateStatus({ ...completeSnapshot, documents }, easternsLocation, easternsDealer, 'easterns', now, 'due', now.toISOString(), 0))
+        .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-09-11T14:05:00.000Z' });
+    }
   });
 
   it('promotes a corrected phone from the conversation to the existing lead', async () => {
@@ -1431,8 +1435,8 @@ describe('ConversationWebhookService', () => {
     expect(result.nextAttemptAt).toBe(new Date(now.getTime() + CONVERSATION_STABILIZATION_MS).toISOString());
   });
 
-  it('does not release an Easterns phone-and-vehicle capture without a location', () => {
-    const now = new Date('2026-09-11T14:30:00.000Z');
+  it('does not release an Easterns phone-and-vehicle capture without a location after two hours', () => {
+    const now = new Date('2026-09-11T16:00:00.000Z');
     const result = evaluateStatus({ phone: '+13015550123', vehicle_type: 'SUV' }, { city: null, state: null, zip_code: null, easterns_zone: null }, easternsDealer, 'easterns', now, 'due', '2026-09-11T14:00:00.000Z');
 
     expect(result).toEqual({ status: 'partial', nextAttemptAt: null });

@@ -29,6 +29,8 @@ export type Lead = {
   reengagementCount?: number | null;
   status: LeadStatus;
   manualAssignment?: boolean;
+  origin?: 'meta_whatsapp_ad' | 'unconfirmed';
+  metaAdId?: string | null;
   messageText: string;
   createdAt: string;
 };

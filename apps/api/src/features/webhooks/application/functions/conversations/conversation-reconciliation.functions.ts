@@ -6,7 +6,8 @@ import { mergeMemory } from '../../../../leads/domain/collector-normalizer/quali
 import { findQueuedConversationDuplicate } from '../../../../leads/domain/lead-duplicate';
 import { ConversationQueueService, type QueuedPauseDispatch } from './conversation-queue.service';
 import { ConversationQualificationFunctions } from './conversation-qualification.functions';
-import { ACTIVE_RECONCILIATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS, RECONCILIATION_LOCATION_IDS, CONVERSATION_STABILIZATION_MS, WAITING_WINDOW_MAX_ATTEMPTS, WAITING_WINDOW_RETRY_INTERVAL_MS } from './conversation-webhook.config';
+import { hasCompleteHandoffDetails, nextWaitingWindowAttemptAt, waitingWindowCadence } from './waiting-window-cadence';
+import { ACTIVE_RECONCILIATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS, RECONCILIATION_LOCATION_IDS, CONVERSATION_STABILIZATION_MS } from './conversation-webhook.config';
 import { addProcessedImageEvidence, asRecord, clean, declaredNameFromInboundTranscript, extractNativeProfileName, extractNativeWhatsappPhone, inputIndicatesWhatsApp, isActionCarsSpanishNameFlow, isAttachmentEvidenceMessage, isConfiguredWhatsApp, nativeMessageChannel, safePhone, splitName } from './conversation-webhook.helpers';
 import type { ConversationMessageRow, ConversationSnapshot, LocationSnapshot, MediaReconciliationResponse, SourceConfigMap, SourceKey } from './conversation-webhook.types';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
@@ -461,30 +462,42 @@ export class ConversationReconciliationFunctions {
       const phase = row.status === 'partial' && snapshot.qualification_complete && recentlyCaptured ? 'capture' : 'due';
       const activeWindow = row.status === 'waiting_window' && row.next_attempt_at && new Date(row.next_attempt_at).getTime() > now.getTime();
       const waitingWindowGrace = row.status === 'waiting_window'
-        && (activeWindow || Number(row.waiting_window_attempts ?? 0) < WAITING_WINDOW_MAX_ATTEMPTS);
+        && (activeWindow || Number(row.waiting_window_attempts ?? 0) < waitingWindowCadence(snapshot).maxAttempts);
       const preserveTargetedStatus = targeted
         && (row.status === 'duplicate_ignored' || row.status === 'queued' && snapshot.qualification_complete);
       const status = preserveTargetedStatus
         ? { status: row.status as 'queued' | 'duplicate_ignored', nextAttemptAt: null }
         : waitingWindowGrace
-        ? { status: 'waiting_window' as const, nextAttemptAt: row.next_attempt_at || new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString() }
-        : this.qualification.statusForConversation(snapshot, location, dealer, source, now, phase, row.ready_at || row.last_message_at, row.waiting_window_attempts);
+        ? { status: 'waiting_window' as const, nextAttemptAt: row.next_attempt_at || nextWaitingWindowAttemptAt(snapshot, now, row.waiting_window_started_at || row.ready_at) }
+        : this.qualification.statusForConversation(snapshot, location, dealer, source, now, phase, row.waiting_window_started_at || row.ready_at || row.last_message_at, row.waiting_window_attempts);
       const currentWaitingWindowAttempts = Number(row.waiting_window_attempts ?? 0);
+      const promotedToFast = row.status === 'waiting_window'
+        && !hasCompleteHandoffDetails(current)
+        && hasCompleteHandoffDetails(snapshot);
       const shouldCountWaitingWindowAttempt = countWaitingWindowAttempt
         && row.status === 'waiting_window'
         && (!row.next_attempt_at || new Date(row.next_attempt_at).getTime() <= now.getTime())
         && status.status === 'waiting_window'
-        && currentWaitingWindowAttempts < WAITING_WINDOW_MAX_ATTEMPTS;
+        && currentWaitingWindowAttempts < waitingWindowCadence(snapshot).maxAttempts
+        && !promotedToFast;
       const enteringWaitingWindow = status.status === 'waiting_window' && row.status !== 'waiting_window';
+      const restartWaitingWindow = enteringWaitingWindow || promotedToFast;
+      const windowStart = restartWaitingWindow ? now.toISOString() : row.waiting_window_started_at || row.ready_at || now.toISOString();
       const nextAttemptAt = shouldCountWaitingWindowAttempt
-        ? new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString()
+        ? nextWaitingWindowAttemptAt(snapshot, now, windowStart)
         : status.status === 'waiting_window'
-          ? enteringWaitingWindow
-            ? new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString()
-            : row.next_attempt_at ?? status.nextAttemptAt ?? new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString()
+          ? restartWaitingWindow
+            ? nextWaitingWindowAttemptAt(snapshot, now, windowStart)
+            : !hasCompleteHandoffDetails(snapshot) && row.next_attempt_at && new Date(row.next_attempt_at).getTime() > now.getTime()
+              ? nextWaitingWindowAttemptAt(snapshot, now, windowStart)
+              : row.next_attempt_at ?? status.nextAttemptAt ?? nextWaitingWindowAttemptAt(snapshot, now, windowStart)
           : status.nextAttemptAt;
       const nextWaitingWindowAttempts = status.status === 'waiting_window'
-        ? shouldCountWaitingWindowAttempt ? currentWaitingWindowAttempts + 1 : currentWaitingWindowAttempts
+        ? restartWaitingWindow
+          ? 0
+          : hasCompleteHandoffDetails(snapshot)
+            ? shouldCountWaitingWindowAttempt ? currentWaitingWindowAttempts + 1 : currentWaitingWindowAttempts
+            : Math.min(Math.floor(Math.max(0, now.getTime() - new Date(windowStart).getTime()) / waitingWindowCadence(snapshot).intervalMs), waitingWindowCadence(snapshot).maxAttempts)
         : 0;
       const partialRecoveryAttempts = status.status === 'partial'
         ? Math.min(Number(row.partial_recovery_attempts ?? 0), PARTIAL_RECOVERY_MAX_ATTEMPTS)
@@ -507,7 +520,7 @@ export class ConversationReconciliationFunctions {
                ELSE 0
              END,
              waiting_window_started_at = CASE
-               WHEN $2::varchar = 'waiting_window' THEN COALESCE(waiting_window_started_at, $6::timestamptz)
+               WHEN $2::varchar = 'waiting_window' THEN CASE WHEN $12::boolean THEN $6::timestamptz ELSE COALESCE(waiting_window_started_at, $6::timestamptz) END
                WHEN $2::varchar = 'queued' THEN waiting_window_started_at
                ELSE NULL
              END,
@@ -517,7 +530,7 @@ export class ConversationReconciliationFunctions {
              partial_recovery_enabled = $11::boolean,
              updated_at = CURRENT_TIMESTAMP
          WHERE id = $1`,
-        [id, status.status, JSON.stringify(snapshot), JSON.stringify(location), nextAttemptAt, now.toISOString(), nextWaitingWindowAttempts, partialRecoveryAttempts, partialRecoveryStartedAt, partialRecoveryNextAttemptAt, partialRecoveryEnabled],
+        [id, status.status, JSON.stringify(snapshot), JSON.stringify(location), nextAttemptAt, now.toISOString(), nextWaitingWindowAttempts, partialRecoveryAttempts, partialRecoveryStartedAt, partialRecoveryNextAttemptAt, partialRecoveryEnabled, restartWaitingWindow],
       );
       // A targeted Guard replay can keep a queued row queued while it repairs
       // the qualification snapshot from the complete GHL history. Persist

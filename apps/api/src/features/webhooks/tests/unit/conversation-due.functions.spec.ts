@@ -133,15 +133,15 @@ describe('ConversationDueFunctions', () => {
     expect(result.guardContactIds).toEqual(['contact-waiting']);
     expect(runner.query).toHaveBeenCalledWith(
       expect.stringContaining("SET status = 'waiting_window', next_attempt_at = $2::timestamptz"),
-      ['conversation-waiting', '2026-10-16T22:35:00.000Z', '2026-10-16T22:30:00.000Z', 1],
+      ['conversation-waiting', '2026-10-16T23:00:00.000Z', '2026-10-16T22:30:00.000Z', 1],
     );
     expect(runner.query.mock.calls[0][0]).toContain("idle_in_transaction_session_timeout = '15s'");
     expect(runner.query.mock.calls.find(([sql]) => String(sql).includes("SET status = 'waiting_window'"))?.[0]).toContain('waiting_window_attempts = $4');
     expect(runner.commitTransaction).toHaveBeenCalledOnce();
   });
 
-  it('queues the conversation after the fifth waiting_window cycle even when qualification is still incomplete', async () => {
-    const now = new Date('2026-10-16T22:55:00.000Z');
+  it('queues a phone-and-vehicle lead after the fourth half-hour check when details remain incomplete', async () => {
+    const now = new Date('2026-10-17T00:00:00.000Z');
     const runner = {
       connect: vi.fn(),
       startTransaction: vi.fn(),
@@ -156,10 +156,10 @@ describe('ConversationDueFunctions', () => {
           ghl_location_id: 'easterns-location',
           ghl_contact_id: 'contact-terminal',
           ghl_conversation_id: 'ghl-terminal',
-          qualification_snapshot: { language: 'en', phone: '+12025550123' },
+          qualification_snapshot: { language: 'en', phone: '+12025550123', vehicle_type: 'SUV' },
           location_snapshot: {},
           ready_at: '2026-10-16T22:00:00.000Z',
-          waiting_window_attempts: 4,
+          waiting_window_attempts: 3,
           lead_id: 'lead-terminal',
           first_name: 'Terminal',
           last_name: 'Lead',
@@ -174,7 +174,7 @@ describe('ConversationDueFunctions', () => {
     };
     const qualification = {
       findSourceDealer: vi.fn().mockResolvedValue({ id: 'dealer-easterns', name: 'Easterns Rosedale', routing_config: {} }),
-      statusForConversation: vi.fn().mockReturnValue({ status: 'partial', nextAttemptAt: null }),
+      statusForConversation: vi.fn().mockReturnValue({ status: 'ready', nextAttemptAt: null }),
       syncLeadDealer: vi.fn().mockResolvedValue(undefined),
     };
     const queueService = {
@@ -196,9 +196,46 @@ describe('ConversationDueFunctions', () => {
     expect(qualification.syncLeadDealer).toHaveBeenCalledOnce();
     expect(runner.query).toHaveBeenCalledWith(
       expect.stringContaining("UPDATE conversations SET status = 'queued'"),
-      ['conversation-terminal', 5, '2026-10-16T22:55:00.000Z'],
+      ['conversation-terminal', 4, '2026-10-17T00:00:00.000Z'],
     );
     expect(runner.commitTransaction).toHaveBeenCalledOnce();
+  });
+
+  it('does not queue a lead missing the vehicle when the two-hour limit expires', async () => {
+    const now = new Date('2026-10-17T00:00:00.000Z');
+    const runner = {
+      connect: vi.fn(), startTransaction: vi.fn(), commitTransaction: vi.fn(), rollbackTransaction: vi.fn(), release: vi.fn(),
+      isTransactionActive: true,
+      query: vi.fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{
+          id: 'conversation-without-vehicle', ghl_location_id: 'stafford-location', ghl_contact_id: 'contact-without-vehicle',
+          ghl_conversation_id: 'ghl-without-vehicle', qualification_snapshot: { phone: '+12025550123', vehicle_type: '' },
+          location_snapshot: {}, ready_at: '2026-10-16T22:00:00.000Z', waiting_window_attempts: 3,
+          lead_id: 'lead-without-vehicle', first_name: 'Test', last_name: 'Lead',
+        }])
+        .mockResolvedValue([]),
+    };
+    const dataSource = {
+      query: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 'conversation-without-vehicle', ghl_contact_id: 'contact-without-vehicle' }]),
+      createQueryRunner: vi.fn().mockReturnValue(runner),
+    };
+    const qualification = {
+      findSourceDealer: vi.fn().mockResolvedValue({ id: 'dealer-stafford', routing_config: {} }),
+      statusForConversation: vi.fn().mockReturnValue({ status: 'partial', nextAttemptAt: null }),
+      syncLeadDealer: vi.fn(),
+    };
+    const queueService = { createQueuedPauseEvent: vi.fn(), dispatchQueuedPauseEvent: vi.fn() };
+    const service = new ConversationDueFunctions(dataSource as never, qualification as never, queueService as never, {} as never, { stafford: { locationId: 'stafford-location' } } as never);
+
+    const result = await service.processDueConversations(now, { reconcileActive: false, runGuard: false });
+
+    expect(result.processed).toBe(0);
+    expect(qualification.syncLeadDealer).not.toHaveBeenCalled();
+    expect(queueService.createQueuedPauseEvent).not.toHaveBeenCalled();
+    expect(runner.query).toHaveBeenCalledWith(expect.stringContaining('SET status = $2'), [
+      'conversation-without-vehicle', 'partial', null, now.toISOString(), '2026-10-17T00:30:00.000Z',
+    ]);
   });
 
   it('continues releasing other due contacts when one contact is locked or fails', async () => {

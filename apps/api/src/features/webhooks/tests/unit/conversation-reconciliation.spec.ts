@@ -197,7 +197,7 @@ describe('ConversationReconciliationFunctions', () => {
       0,
     );
     expect(conversationUpdate?.[1]?.[1]).toBe('waiting_window');
-    expect(conversationUpdate?.[1]?.[4]).toBe('2026-10-24T14:34:35.000Z');
+    expect(conversationUpdate?.[1]?.[4]).toBe('2026-10-24T14:59:35.000Z');
     expect(conversationUpdate?.[1]?.[6]).toBe(0);
   });
 
@@ -553,7 +553,7 @@ Full name: Jose Eduardo Martins Cabral
     expect(JSON.parse(String(conversationUpdate?.[1]?.[2]))).toMatchObject({ phone: '+13015550123' });
   });
 
-  it('counts only a successful Guard reconciliation and schedules the next five-minute cycle', async () => {
+  it('normalizes a legacy five-minute attempt to the next half-hour cycle', async () => {
     const query = vi.fn(async (sql: string) => {
       if (sql.includes('SELECT c.id, c.channel')) {
         return [{
@@ -611,8 +611,8 @@ Full name: Jose Eduardo Martins Cabral
     await reconciliation.reconcileConversation('conversation-waiting', now, true, true, false, true);
 
     const conversationUpdate = query.mock.calls.find(([sql]) => sql.includes('UPDATE conversations') && sql.includes('qualification_snapshot')) as [string, unknown[]] | undefined;
-    expect(conversationUpdate?.[1]?.[4]).toBe('2026-10-18T18:10:00.000Z');
-    expect(conversationUpdate?.[1]?.[6]).toBe(3);
+    expect(conversationUpdate?.[1]?.[4]).toBe('2026-10-18T18:30:00.000Z');
+    expect(conversationUpdate?.[1]?.[6]).toBe(0);
     expect(qualification.statusForConversation).not.toHaveBeenCalled();
   });
 
@@ -665,7 +665,8 @@ Full name: Jose Eduardo Martins Cabral
     await reconciliation.reconcileConversation('conversation-rescheduled', new Date('2026-10-18T18:05:00.000Z'), true, true, false, true);
 
     const conversationUpdate = query.mock.calls.find(([sql]) => sql.includes('UPDATE conversations') && sql.includes('qualification_snapshot')) as [string, unknown[]] | undefined;
-    expect(conversationUpdate?.[1]?.[6]).toBe(1);
+    expect(conversationUpdate?.[1]?.[4]).toBe('2026-10-18T18:30:00.000Z');
+    expect(conversationUpdate?.[1]?.[6]).toBe(0);
   });
 
   it('keeps the Instagram display name in qualification and lead identity', async () => {

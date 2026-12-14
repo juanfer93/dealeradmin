@@ -6,7 +6,8 @@ import { findQueuedConversationDuplicate } from '../../../../leads/domain/lead-d
 import { normalizeGhlAttachments } from '../../../domain/ghl-attachment-normalizer';
 import { ConversationQueueService, type QueuedPauseDispatch } from './conversation-queue.service';
 import { ConversationQualificationFunctions } from './conversation-qualification.functions';
-import { GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS, WAITING_WINDOW_RETRY_INTERVAL_MS } from './conversation-webhook.config';
+import { hasCompleteHandoffDetails, nextWaitingWindowAttemptAt } from './waiting-window-cadence';
+import { GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS } from './conversation-webhook.config';
 import {
   addProcessedImageEvidence,
   clean,
@@ -484,10 +485,18 @@ export class ConversationEventFunctions {
       }
       const status = this.qualification.statusForConversation(snapshot, location, resolvedDealer, source, now, 'capture');
       const enteringWaitingWindow = status.status === 'waiting_window' && conversation.status !== 'waiting_window';
+      const promotedToFast = status.status === 'waiting_window'
+        && conversation.status === 'waiting_window'
+        && !hasCompleteHandoffDetails(conversation.qualification_snapshot as ConversationSnapshot)
+        && hasCompleteHandoffDetails(snapshot);
+      const restartWaitingWindow = enteringWaitingWindow || promotedToFast;
+      const waitingWindowStart = restartWaitingWindow
+        ? now.toISOString()
+        : conversation.waiting_window_started_at ?? conversation.ready_at ?? now.toISOString();
       const persistedNextAttemptAt = status.status === 'waiting_window'
-        ? enteringWaitingWindow
-          ? new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString()
-          : conversation.next_attempt_at ?? status.nextAttemptAt ?? new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString()
+        ? restartWaitingWindow || !hasCompleteHandoffDetails(snapshot)
+          ? nextWaitingWindowAttemptAt(snapshot, now, waitingWindowStart)
+          : conversation.next_attempt_at ?? status.nextAttemptAt ?? nextWaitingWindowAttemptAt(snapshot, now, waitingWindowStart)
         : status.nextAttemptAt;
       const partialRecoveryAttempts = status.status === 'partial'
         ? conversation.status === 'partial'
@@ -503,7 +512,7 @@ export class ConversationEventFunctions {
          SET status = $2::varchar, qualification_snapshot = $3::jsonb, location_snapshot = $4::jsonb,
              last_message_at = GREATEST(COALESCE(last_message_at, $5::timestamptz), $5::timestamptz), ready_at = CASE WHEN $2::varchar IN ('ready', 'waiting_window', 'queued') THEN COALESCE(ready_at, $7::timestamptz) ELSE ready_at END,
              next_attempt_at = $6, waiting_window_attempts = CASE WHEN $2::varchar = 'waiting_window' THEN CASE WHEN $8::boolean THEN 0 ELSE COALESCE(waiting_window_attempts, 0) END ELSE 0 END,
-             waiting_window_started_at = CASE WHEN $2::varchar = 'waiting_window' THEN COALESCE(waiting_window_started_at, $7::timestamptz) ELSE NULL END,
+             waiting_window_started_at = CASE WHEN $2::varchar = 'waiting_window' THEN CASE WHEN $8::boolean THEN $7::timestamptz ELSE COALESCE(waiting_window_started_at, $7::timestamptz) END ELSE NULL END,
              partial_recovery_attempts = CASE WHEN $2::varchar = 'partial' THEN $9 ELSE 0 END,
              partial_recovery_started_at = CASE WHEN $2::varchar = 'partial' THEN COALESCE(partial_recovery_started_at, $7::timestamptz) ELSE NULL END,
              partial_recovery_next_attempt_at = CASE WHEN $2::varchar = 'partial' THEN $10::timestamptz ELSE NULL END,
@@ -518,7 +527,7 @@ export class ConversationEventFunctions {
           occurredAt,
           persistedNextAttemptAt,
           now.toISOString(),
-          enteringWaitingWindow,
+          restartWaitingWindow,
           partialRecoveryAttempts,
           partialRecoveryNextAttemptAt,
           partialRecoveryEnabled,

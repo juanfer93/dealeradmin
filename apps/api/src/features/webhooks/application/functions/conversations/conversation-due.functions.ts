@@ -4,8 +4,9 @@ import { findQueuedConversationDuplicate, findQueuedConversationIdentityDuplicat
 import { ConversationQueueService, type QueuedPauseDispatch } from './conversation-queue.service';
 import { ConversationQualificationFunctions } from './conversation-qualification.functions';
 import { ConversationReconciliationFunctions } from './conversation-reconciliation.functions';
-import { DUE_CONVERSATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_MAX_ATTEMPTS, RECENT_AUTOMATION_WINDOW_MS, WAITING_WINDOW_MAX_ATTEMPTS, WAITING_WINDOW_RETRY_INTERVAL_MS } from './conversation-webhook.config';
+import { DUE_CONVERSATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS, RECENT_AUTOMATION_WINDOW_MS } from './conversation-webhook.config';
 import { clean } from './conversation-webhook.helpers';
+import { hasCompleteHandoffDetails, INCOMPLETE_WAITING_WINDOW_DURATION_MS, nextWaitingWindowAttemptAt, waitingWindowCadence } from './waiting-window-cadence';
 import type { ConversationSnapshot, LocationSnapshot, DueConversationHealth, DueConversationResponse, SourceConfigMap, SourceKey } from './conversation-webhook.types';
 import type { GhlGuardRunResult, GhlGuardService } from '../../ghl-guard.service';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
@@ -381,13 +382,13 @@ export class ConversationDueFunctions {
       await configureWebhookTransactionSafety(runner);
       const rows = await runner.query(
         `SELECT c.id, c.ghl_location_id, c.ghl_contact_id, c.ghl_conversation_id, c.qualification_snapshot, c.location_snapshot, c.ready_at,
-                c.waiting_window_attempts,
+                c.waiting_window_attempts, c.waiting_window_started_at,
                 l.id AS lead_id, l.first_name, l.last_name
          FROM conversations c JOIN leads l ON l.id = c.lead_id
          WHERE c.id = $1 AND c.status = 'waiting_window' AND c.next_attempt_at <= $2
          FOR UPDATE SKIP LOCKED`,
         [id, now.toISOString()],
-      ) as Array<{ id: string; ghl_location_id: string; ghl_contact_id: string; ghl_conversation_id: string; qualification_snapshot: ConversationSnapshot; location_snapshot: LocationSnapshot; ready_at: string | null; waiting_window_attempts: number | string | null; lead_id: string; first_name: string | null; last_name: string | null }>;
+      ) as Array<{ id: string; ghl_location_id: string; ghl_contact_id: string; ghl_conversation_id: string; qualification_snapshot: ConversationSnapshot; location_snapshot: LocationSnapshot; ready_at: string | null; waiting_window_attempts: number | string | null; waiting_window_started_at: string | null; lead_id: string; first_name: string | null; last_name: string | null }>;
       if (!rows[0]) {
         await runner.rollbackTransaction();
         return false;
@@ -408,9 +409,19 @@ export class ConversationDueFunctions {
       if (!configuredSource) throw new BadRequestException(`Fuente GHL no configurada para la Location ID ${row.ghl_location_id}`);
       const source = configuredSource as SourceKey;
       const waitingWindowAttempts = Number(row.waiting_window_attempts ?? 0);
-      const nextWaitingWindowAttempts = Math.min(waitingWindowAttempts + 1, WAITING_WINDOW_MAX_ATTEMPTS);
-      if (nextWaitingWindowAttempts < WAITING_WINDOW_MAX_ATTEMPTS) {
-        const nextAttemptAt = new Date(now.getTime() + WAITING_WINDOW_RETRY_INTERVAL_MS).toISOString();
+      const windowStart = row.waiting_window_started_at || row.ready_at || now.toISOString();
+      const startTime = new Date(windowStart).getTime();
+      const age = Number.isFinite(startTime) ? Math.max(0, now.getTime() - startTime) : 0;
+      const complete = hasCompleteHandoffDetails(row.qualification_snapshot);
+      const cadence = waitingWindowCadence(row.qualification_snapshot);
+      const nextWaitingWindowAttempts = complete
+        ? Math.min(waitingWindowAttempts + 1, cadence.maxAttempts)
+        : Math.min(Math.floor(age / cadence.intervalMs), cadence.maxAttempts);
+      const terminalWaitingWindowCycle = complete
+        ? nextWaitingWindowAttempts >= cadence.maxAttempts
+        : age >= INCOMPLETE_WAITING_WINDOW_DURATION_MS;
+      if (!terminalWaitingWindowCycle) {
+        const nextAttemptAt = nextWaitingWindowAttemptAt(row.qualification_snapshot, now, windowStart);
         await runner.query(
           `UPDATE conversations
            SET status = 'waiting_window', next_attempt_at = $2::timestamptz,
@@ -423,21 +434,25 @@ export class ConversationDueFunctions {
         await runner.commitTransaction();
         return false;
       }
-      // The fifth due cycle is the terminal waiting-window backstop. A lead
-      // must never be stranded in waiting_window because an optional
-      // qualification/location detail is still incomplete; the queued phase
-      // is the durable handoff that lets the downstream workflow continue.
-      const terminalWaitingWindowCycle = nextWaitingWindowAttempts >= WAITING_WINDOW_MAX_ATTEMPTS;
+      // Complete handoffs use five five-minute checks. Incomplete handoffs
+      // receive four half-hour checks and reach the queue at two hours.
       const dealer = await this.qualification.findSourceDealer(runner, row.ghl_location_id, source, row.qualification_snapshot.language, clean(row.qualification_snapshot.assigned_dealer_id) || undefined);
-      const status = this.qualification.statusForConversation(row.qualification_snapshot, row.location_snapshot, dealer, source, now, 'due', row.ready_at, nextWaitingWindowAttempts);
-      if (status.status !== 'ready' && !terminalWaitingWindowCycle) {
+      const status = this.qualification.statusForConversation(row.qualification_snapshot, row.location_snapshot, dealer, source, now, 'due', windowStart, nextWaitingWindowAttempts);
+      if (status.status === 'partial' || status.status !== 'ready' && !terminalWaitingWindowCycle) {
+        const partialRecoveryAt = status.status === 'partial'
+          ? new Date(now.getTime() + PARTIAL_RECOVERY_INTERVAL_MS).toISOString()
+          : null;
         await runner.query(
           `UPDATE conversations SET status = $2, next_attempt_at = $3,
              ready_at = CASE WHEN $2::varchar IN ('ready', 'waiting_window', 'queued') THEN COALESCE(ready_at, $4::timestamptz) ELSE ready_at END,
              waiting_window_attempts = CASE WHEN $2::varchar = 'waiting_window' THEN waiting_window_attempts ELSE 0 END,
              waiting_window_started_at = CASE WHEN $2::varchar = 'waiting_window' THEN COALESCE(waiting_window_started_at, $4::timestamptz) ELSE NULL END,
+             partial_recovery_attempts = CASE WHEN $2::varchar = 'partial' THEN 0 ELSE partial_recovery_attempts END,
+             partial_recovery_started_at = CASE WHEN $2::varchar = 'partial' THEN $4::timestamptz ELSE partial_recovery_started_at END,
+             partial_recovery_next_attempt_at = CASE WHEN $2::varchar = 'partial' THEN $5::timestamptz ELSE partial_recovery_next_attempt_at END,
+             partial_recovery_enabled = CASE WHEN $2::varchar = 'partial' THEN true ELSE partial_recovery_enabled END,
              updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-          [id, status.status, status.nextAttemptAt, now.toISOString()],
+          [id, status.status, status.nextAttemptAt, now.toISOString(), partialRecoveryAt],
         );
         await runner.commitTransaction();
         return false;

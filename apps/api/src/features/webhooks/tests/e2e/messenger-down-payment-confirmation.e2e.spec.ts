@@ -3,6 +3,21 @@ import { normalizeCollectorInput } from '../../../leads/domain/collector-normali
 import { ConversationQualificationFunctions } from '../../application/functions/conversations/conversation-qualification.functions';
 
 describe('Messenger down-payment confirmation E2E', () => {
+  it('waits two hours after Messenger provides only phone and vehicle, and stays partial without phone', () => {
+    const qualification = new ConversationQualificationFunctions();
+    const location = { city: null, state: null, zip_code: null, easterns_zone: null };
+    const dealer = { id: 'dealer-action-cars', routing_config: {} } as never;
+    const started = '2026-12-14T14:00:00.000Z';
+    const vehicleOnly = { real_name: '', phone: '+15405227779', vehicle_type: 'Chevrolet', down_payment: '', purchase_timeline: '' };
+
+    expect(qualification.statusForConversation(vehicleOnly as never, location, dealer, 'action-cars', new Date(started), 'due', started, 0))
+      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-12-14T14:30:00.000Z' });
+    expect(qualification.statusForConversation(vehicleOnly as never, location, dealer, 'action-cars', new Date('2026-12-14T16:00:00.000Z'), 'due', started, 3))
+      .toEqual({ status: 'ready', nextAttemptAt: null });
+    expect(qualification.statusForConversation({ ...vehicleOnly, phone: '' } as never, location, dealer, 'action-cars', new Date('2026-12-14T16:00:00.000Z'), 'due', started, 3))
+      .toEqual({ status: 'partial', nextAttemptAt: null });
+  });
+
   it('normalizes the volunteered amount and keeps the lead routable', () => {
     const transcript = [
       'Que tipo de camiones tienen',
@@ -45,5 +60,15 @@ describe('Messenger down-payment confirmation E2E', () => {
     });
     expect(route.status).toBe('waiting_window');
     expect(route.nextAttemptAt).toBeTruthy();
+    expect(new ConversationQualificationFunctions().statusForConversation(
+      normalized as never,
+      { city: null, state: null, zip_code: null, easterns_zone: null },
+      { id: 'dealer-action-cars', routing_config: {} } as never,
+      'action-cars',
+      new Date('2026-11-18T20:00:00.000Z'),
+      'due',
+      '2026-11-18T20:00:00.000Z',
+      0,
+    )).toEqual({ status: 'waiting_window', nextAttemptAt: '2026-11-18T20:05:00.000Z' });
   });
 });

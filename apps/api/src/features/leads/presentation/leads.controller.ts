@@ -27,6 +27,7 @@ import { normalizeDownPayment } from '../domain/down-payment';
 import { normalizePhone } from '../domain/phone-normalizer';
 import { mergeMemory } from '../domain/collector-normalizer/qualification-memory';
 import { findDealerLeadDuplicate } from '../domain/lead-duplicate';
+import { metaWhatsappAttribution } from '../domain/meta-whatsapp-attribution';
 import { purgeLeadForDealer } from '../application/lead-deletion';
 import {
   BulkDeleteRequestDto,
@@ -184,7 +185,41 @@ export class LeadsController {
       countParams,
     ) as Array<{ count: number }>;
 
-    return { dealers, leads, wroteAgainCount: Number(wroteAgainCountRows[0]?.count ?? 0) };
+    const attributionByLead = new Map<string, { adId: string | null; clickId: string | null }>();
+    const leadIds = [...new Set(leads.map((lead: { id: string }) => lead.id))];
+    if (leadIds.length > 0) {
+      const attributionRows = await this.dataSource.query(
+        `SELECT c.lead_id AS "leadId", cm.raw_payload AS "rawPayload"
+         FROM conversations c
+         JOIN LATERAL (
+           SELECT raw_payload
+           FROM conversation_messages
+           WHERE conversation_id = c.id AND direction = 'inbound'
+           ORDER BY occurred_at ASC
+           LIMIT 12
+         ) cm ON true
+         WHERE c.lead_id = ANY($1::uuid[]) AND LOWER(c.channel) LIKE '%whatsapp%'`,
+        [leadIds],
+      ) as Array<{ leadId: string; rawPayload: unknown }>;
+      for (const row of attributionRows) {
+        const attribution = metaWhatsappAttribution(row.rawPayload);
+        if (!attribution) continue;
+        const prior = attributionByLead.get(row.leadId);
+        attributionByLead.set(row.leadId, {
+          adId: prior?.adId || attribution.adId,
+          clickId: prior?.clickId || attribution.clickId,
+        });
+      }
+    }
+    return {
+      dealers,
+      leads: leads.map((lead: { id: string }) => ({
+        ...lead,
+        origin: attributionByLead.has(lead.id) ? 'meta_whatsapp_ad' : 'unconfirmed',
+        metaAdId: attributionByLead.get(lead.id)?.adId ?? null,
+      })),
+      wroteAgainCount: Number(wroteAgainCountRows[0]?.count ?? 0),
+    };
   }
 
   @Get(':id/conversation')
