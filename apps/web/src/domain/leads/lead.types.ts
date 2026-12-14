@@ -31,6 +31,7 @@ export type Lead = {
   manualAssignment?: boolean;
   origin?: 'meta_whatsapp_ad' | 'unconfirmed';
   metaAdId?: string | null;
+  metaClickId?: string | null;
   messageText: string;
   createdAt: string;
 };

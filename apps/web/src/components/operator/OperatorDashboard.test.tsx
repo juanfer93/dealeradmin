@@ -1,5 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { dealerIdentity, formatLeadCopy, formatLeadListCopy, formatLeadMessage, formatPurchaseTimelineLabel, formatQualificationLabels } from './OperatorDashboard';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { dealerIdentity, formatLeadCopy, formatLeadListCopy, formatLeadMessage, formatPurchaseTimelineLabel, formatQualificationLabels, OriginBadge } from './OperatorDashboard';
+
+describe('Meta ad click ID', () => {
+  it('shows the original click ID in the lead view without adding it to dealer copy', () => {
+    const lead = {
+      id: 'lead-1', dealerId: 'dealer-1', dealerName: 'Dealer', name: 'Ana', phone: '+15550001111',
+      vehicleType: 'SUV', downPayment: null, identification: null, bankAccount: null,
+      documents: null, purchaseTimeline: null, status: 'pending' as const,
+      messageText: 'Ana +15550001111 SUV.', createdAt: '2026-12-14T12:00:00.000Z',
+      origin: 'meta_whatsapp_ad' as const, metaAdId: 'ad-123', metaClickId: 'click-456',
+    };
+    expect(renderToStaticMarkup(createElement(OriginBadge, { lead, language: 'es' }))).toContain('ID del clic del anuncio: click-456');
+    expect(formatLeadCopy(lead)).not.toContain('click-456');
+  });
+});
 
 describe('dealerIdentity', () => {
   it('keeps Koons dealer names out of the Offlease group', () => {

@@ -217,6 +217,7 @@ export class LeadsController {
         ...lead,
         origin: attributionByLead.has(lead.id) ? 'meta_whatsapp_ad' : 'unconfirmed',
         metaAdId: attributionByLead.get(lead.id)?.adId ?? null,
+        metaClickId: attributionByLead.get(lead.id)?.clickId ?? null,
       })),
       wroteAgainCount: Number(wroteAgainCountRows[0]?.count ?? 0),
     };

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Logo } from '../../components/ui/logo';
@@ -21,12 +21,15 @@ import { formatDownPaymentLabel, isCashDownPaymentLabel, visibleDownPayment } fr
 
 function clean(value: string | null | undefined) { return value?.trim() ?? ''; }
 
-function OriginBadge({ lead, language }: { lead: Lead; language: 'es' | 'en' }) {
+export function OriginBadge({ lead, language }: { lead: Lead; language: 'es' | 'en' }) {
   if (lead.origin !== 'meta_whatsapp_ad') {
     return <span className="inline-flex rounded border border-[var(--border)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">{language === 'es' ? 'Sin atribución confirmada' : 'Unconfirmed attribution'}</span>;
   }
   const label = language === 'es' ? 'Anuncio de Meta · WhatsApp' : 'Meta ad · WhatsApp';
-  return <span title={lead.metaAdId ? `${label} · ${lead.metaAdId}` : label} className="inline-flex rounded border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">{label}</span>;
+  return <span className="inline-flex max-w-full flex-col items-start gap-1">
+    <span title={lead.metaAdId ? `${label} · ${lead.metaAdId}` : label} className="inline-flex rounded border border-[var(--brand)]/35 bg-[var(--brand-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--brand-strong)]">{label}</span>
+    {lead.metaClickId && <span className="max-w-full break-all text-[10px] font-normal text-[var(--text-muted)]">{language === 'es' ? 'ID del clic del anuncio: ' : 'Ad click ID: '}{lead.metaClickId}</span>}
+  </span>;
 }
 
 function isNoDownPayment(value: string | null | undefined): boolean {

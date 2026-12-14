@@ -243,8 +243,8 @@ describe('LeadsController queue read', () => {
     const result = await controller.list({ cookies: {} } as never, 'pending');
 
     expect(result.leads).toMatchObject([
-      { id: '11111111-1111-4111-8111-111111111111', dealerId: 'dealer-1', status: 'pending', origin: 'meta_whatsapp_ad', metaAdId: 'ad-1' },
-      { id: '22222222-2222-4222-8222-222222222222', dealerId: 'dealer-2', status: 'pending', origin: 'unconfirmed', metaAdId: null },
+      { id: '11111111-1111-4111-8111-111111111111', dealerId: 'dealer-1', status: 'pending', origin: 'meta_whatsapp_ad', metaAdId: 'ad-1', metaClickId: 'click-1' },
+      { id: '22222222-2222-4222-8222-222222222222', dealerId: 'dealer-2', status: 'pending', origin: 'unconfirmed', metaAdId: null, metaClickId: null },
     ]);
     expect(dataSource.query.mock.calls[3]?.[0]).toContain("LOWER(c.channel) LIKE '%whatsapp%'");
   });
