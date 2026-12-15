@@ -3,6 +3,32 @@ import { normalizeCollectorInput } from '../../domain/collector-normalizer';
 import { buildWhatsAppMessage } from '../../domain/message-builder';
 
 describe('seller intent copy E2E without Docker', () => {
+  it('shows Tavox as wanting options after asking for RAV4 photos', () => {
+    const transcript = [
+      'Buenas ando en búsqueda de una RAV4 del 2013 al 2020',
+      'Gustavo',
+      '2 filas',
+      'Por los momentos estoy buscando',
+      'Me gustaría ver fotos si tanto por fuera como por dentro',
+      'Espero las imágenes entonces',
+      'Negro, gris o blanco',
+      'No',
+      'Ok espero',
+    ].join('\n');
+    const normalized = normalizeCollectorInput({
+      source: 'stafford', channel: 'whatsapp', contact_name: 'Tavox', real_name: 'Gustavo',
+      phone: '+18047019747', vehicle_type: 'RAV4 2013 - 2020',
+      message: 'Ok espero', chat_history_log: transcript,
+      purchase_timeline: 'lo más pronto posible',
+    });
+
+    expect(buildWhatsAppMessage(normalized.real_name, normalized.phone, {
+      language: 'es',
+      vehicle_type: normalized.vehicle_type,
+      purchase_timeline: normalized.purchase_timeline,
+    })).toBe('Gustavo +18047019747 RAV4 2013 - 2020, Quiere ver opciones.');
+  });
+
   it('normalizes the transcribed Hyundai Palisade model spelling', () => {
     const normalized = normalizeCollectorInput({
       source: 'action-cars',

@@ -72,6 +72,31 @@ describe('HighLevel collector custom-code normalizer', () => {
     });
   });
 
+  it('keeps Tavox exploring RAV4 photos instead of a stale ASAP timeline', () => {
+    const transcript = [
+      'Buenas ando en búsqueda de una RAV4 del 2013 al 2020',
+      'Gustavo',
+      '2 filas',
+      'Por los momentos estoy buscando',
+      'Me gustaría ver fotos si tanto por fuera como por dentro',
+      'Espero las imágenes entonces',
+      'Negro, gris o blanco',
+      'No',
+      'Ok espero',
+    ].join('\n');
+    const result = execute({
+      source: 'stafford', channel: 'whatsapp', contact_name: 'Tavox', real_name: 'Gustavo',
+      phone: '+18047019747', vehicle_type: 'RAV4 2013 - 2020',
+      message: 'Ok espero', chat_history_log: transcript,
+      purchase_timeline: 'lo más pronto posible',
+      qualification_memory: 'real_name: Gustavo; vehicle: RAV4 2013 - 2020; timeline: lo más pronto posible',
+    });
+
+    expect(result.purchase_timeline).toBe('explorando opciones');
+    expect(result.qualification_memory).not.toMatch(/lo m[aá]s pronto posible/i);
+    expect(execute({ message: 'Buenas ando en búsqueda de una RAV4 del 2013 al 2020' }).purchase_timeline).toBe('');
+  });
+
   it('normalizes the Stafford Josselin purchase month and keeps the Sedan classification', () => {
     const transcript = [
       'Josselin Sánchez',

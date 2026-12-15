@@ -84,10 +84,15 @@ export function extractTimeline(message: string): string {
     : timelineEvidence.replace(new RegExp(`\\b(?:${MONTH_NAMES_PATTERN})\\b`, 'gi'), ' ');
   const explicitRelativeTiming = evidence.match(/\b(?:this weekend|este fin de semana|el fin de semana|este finde|el finde|la otra semana)\b/i)?.[0];
   if (explicitRelativeTiming) return normalizeTimeline(explicitRelativeTiming);
-  const findTiming = (text: string): string => text.match(/\b(?:tomorrow|today|ma[ñn]ana|hoy|now if possible|if possible now|ahora si se puede|si es posible ahora|asap|as soon as possible|immediately|inmediato|para ya|de una|ahora mismo|right now|at this moment|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda|this week|esta semana|this month|este mes|este mea|esta mes|next week|pr[oó]xima? semana|siguiente semana|next month|pr[oó]ximo mes|siguiente mes|(?:el\s+)?mes que viene|mes entrante|el otro mes|otro mes|end of next month|a (?:fines?|finales?) del otro mes|a (?:fines?|finales?) del pr[oó]ximo mes|para (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes|within \d+ days?|en \d+ d[ií]as?|in \d+ (?:days?|weeks?|months?)|en \d+ (?:d[ií]as?|semanas?|mes(?:es)?)|in a month|en un mes|in two weeks|en dos semanas|jan(?:uary)?|enero|feb(?:ruary)?|febrero|mar(?:ch)?|marzo|apr(?:il)?|abril|may|mayo|jun(?:e)?|junio|jul(?:y)?|julio|aug(?:ust)?|agosto|sep(?:t(?:ember|iembre)?|tiembre)|setiembre|septiembre|oct(?:ober)?|octubre|nov(?:ember)?|noviembre|dec(?:ember)?|diciembre)\b/i)?.[0] ?? EMPTY;
+  const findTiming = (text: string): string => text.match(/\b(?:tomorrow|today|ma[ñn]ana|hoy|now if possible|if possible now|ahora si se puede|si es posible ahora|asap|as soon as possible|immediately|inmediato|para ya|ahora mismo|right now|at this moment|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda|this week|esta semana|this month|este mes|este mea|esta mes|next week|pr[oó]xima? semana|siguiente semana|next month|pr[oó]ximo mes|siguiente mes|(?:el\s+)?mes que viene|mes entrante|el otro mes|otro mes|end of next month|a (?:fines?|finales?) del otro mes|a (?:fines?|finales?) del pr[oó]ximo mes|para (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes|within \d+ days?|en \d+ d[ií]as?|in \d+ (?:days?|weeks?|months?)|en \d+ (?:d[ií]as?|semanas?|mes(?:es)?)|in a month|en un mes|in two weeks|en dos semanas|jan(?:uary)?|enero|feb(?:ruary)?|febrero|mar(?:ch)?|marzo|apr(?:il)?|abril|may|mayo|jun(?:e)?|junio|jul(?:y)?|julio|aug(?:ust)?|agosto|sep(?:t(?:ember|iembre)?|tiembre)|setiembre|septiembre|oct(?:ober)?|octubre|nov(?:ember)?|noviembre|dec(?:ember)?|diciembre)\b/i)?.[0] ?? EMPTY;
+  // "De una" is immediate only with a purchase verb or as a standalone
+  // buying-time answer. In "en búsqueda de una RAV4" it is just an article.
+  const immediatePurchase = /\b(?:comprar|adquirir|llevarme|cerrar\s+(?:el\s+)?trato)\s+de una\b/i.test(evidence)
+    || lines.some((line, index) => /^de una[.!]*$/i.test(line)
+      && lines.slice(Math.max(0, index - 3), index).some((previous) => TIMELINE_QUESTION.test(previous)));
   // A buyer may answer a payment question with "Nothing right now" and then
   // give their actual buying window. The negative answer is not a timeline.
-  const match = findTiming(evidence.replace(/\b(?:nothing|not|no|nada)\s+(?:right now|ahora mismo)\b/gi, ' '));
+  const match = immediatePurchase ? 'de una' : findTiming(evidence.replace(/\b(?:nothing|not|no|nada)\s+(?:right now|ahora mismo)\b/gi, ' '));
   if (match) {
     const isToday = /^(?:today|hoy)$/i.test(match);
     if (isToday) {
@@ -109,7 +114,9 @@ export function extractTimeline(message: string): string {
     || /\b(?:para\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay)|(?:quiero|quisiera|me\s+gustar[ií]a)\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay))\b/i.test(customerEvidence)
     || /\b(?:primero\s+)?quiero\s+ver\s+(?:las\s+)?opciones\b|\bquisiera\s+(?:ver|mirar)\s+(?:las\s+)?opciones\b|\b(?:first\s+)?(?:i\s+want|i(?:'d|\s+would)\s+like)\s+to\s+see\s+(?:the\s+)?options\b/i.test(evidence)
     || /\b(?:solo|sólo|just|only)\b.*\b(?:mirar|mirando|ver|viendo|looking|browsing)\b/i.test(customerEvidence)
-    || /\b(?:estoy|est[aá]|ando|sigo)\s+(?:(?:solo|s[oó]lo)\s+)?(?:mirando|viendo|observando|revisando)\b/i.test(customerEvidence)) return 'exploring options';
+    || /\b(?:estoy|est[aá]|ando|sigo)\s+(?:(?:solo|s[oó]lo)\s+)?(?:mirando|viendo|observando|revisando)\b/i.test(customerEvidence)
+    || /\b(?:por\s+(?:los?\s+)?momentos?|de\s+momento|por\s+ahora)\s+(?:(?:solo|s[oó]lo)\s+)?(?:estoy|ando|sigo)\s+(?:buscando|mirando|viendo)\b/i.test(customerEvidence)
+    || /\b(?:quiero|quisiera|me\s+gustar[ií]a)\s+ver\s+(?:fotos?|im[aá]genes)\b/i.test(customerEvidence)) return 'exploring options';
   return EMPTY;
 }
 

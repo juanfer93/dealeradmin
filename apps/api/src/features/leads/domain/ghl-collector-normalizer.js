@@ -935,7 +935,9 @@ const timelineFrom = (text) => {
   if (month) return month;
   if (/\b(?:quiero|quisiera|deseo|me gustar[ií]a|i want|i would like|i'd like)\b[^.!?\n]{0,100}\b(?:ver|mirar|revisar|conocer|see|look at|check|review)\b[^.!?\n]{0,100}\b(?:modelos?|opciones?|inventario|precios?|models?|options?|inventory|prices?)\b/i.test(customerEvidence)
     || /\b(?:m[aá]ndame|m[aá]ndeme|env[ií]ame|env[ií]eme|p[aá]same|comp[aá]rteme|dame)\b[^.!?\n]{0,100}\b(?:opciones?|referencias?|modelos?|inventario|veh[ií]culos?|cars?|trucks?|options?|references?|inventory)\b/i.test(customerEvidence)
-    || /\b(?:para\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay)|(?:quiero|quisiera|me\s+gustar[ií]a)\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay))\b/i.test(customerEvidence)) return 'exploring options';
+    || /\b(?:para\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay)|(?:quiero|quisiera|me\s+gustar[ií]a)\s+ver\s+primero\s+(?:lo\s+)?que\s+(?:tienen|hay))\b/i.test(customerEvidence)
+    || /\b(?:por\s+(?:los?\s+)?momentos?|de\s+momento|por\s+ahora)\s+(?:(?:solo|s[oó]lo)\s+)?(?:estoy|ando|sigo)\s+(?:buscando|mirando|viendo)\b/i.test(customerEvidence)
+    || /\b(?:quiero|quisiera|me\s+gustar[ií]a)\s+ver\s+(?:fotos?|im[aá]genes)\b/i.test(customerEvidence)) return 'exploring options';
   return hit;
 };
 const yesNo = (value) => {
