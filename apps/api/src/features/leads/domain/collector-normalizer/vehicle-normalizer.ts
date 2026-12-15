@@ -79,6 +79,7 @@ export function normalizeWhisperVehicleAliases(value: string): string {
     .replace(/\bhuv\b/gi, 'SUV')
     .replace(/\buna\s*troca\b/gi, 'troca')
     .replace(/\bttoca\b/gi, 'troca')
+    .replace(/\btrukas?\b/gi, 'troca')
     // Common phonetic misspelling of "pickup" in GHL transcripts.
     .replace(/\bpickop\b/gi, 'pickup')
     .replace(/\b(?:dum|dumb|dump)\s*truck\b/gi, 'truck')
@@ -308,7 +309,7 @@ export function normalizeVehicle(value: string, isCampaignButton: (candidate: st
   const connector = source.match(/\s+(o|or)\s+/i)?.[1]?.toLocaleLowerCase();
   const alternatives = source.split(/\s+(?:o|or)\s+/i)
     .map((part) => extractVehicleLabel(part))
-    .filter((label, index, labels) => (VEHICLE_MODELS.test(label) || VEHICLE_CATEGORIES.test(label)) && labels.findIndex((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase()) === index);
+    .filter((label, index, labels) => (VEHICLE_MODELS.test(label) || VEHICLE_CATEGORIES.test(label) || VEHICLE_BRANDS.test(label)) && labels.findIndex((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase()) === index);
   if (alternatives.length > 1) return alternatives.join(connector === 'or' ? ' or ' : ' o ');
   if (/\b(?:(?:carro|carros|auto|autos|coche|coches|veh[ií]culo|veh[ií]culos)\s+econ[oó]mic[oa]s?|(?:economic|economical|affordable|budget)\s+(?:car|cars|auto|vehicle)|algo\s+econ[oó]mic[oa]?)\b/i.test(source)) return 'Sedan';
   const labeled = source.match(/^(.+?)\s*vehicle(?:_type)?\s*:\s*(.+)$/i);

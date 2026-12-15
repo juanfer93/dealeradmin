@@ -434,7 +434,7 @@ export class ConversationDueFunctions {
         await runner.commitTransaction();
         return false;
       }
-      // Complete handoffs use five five-minute checks. Incomplete handoffs
+      // Complete handoffs use six five-minute checks. Incomplete handoffs
       // receive four half-hour checks and reach the queue at two hours.
       const dealer = await this.qualification.findSourceDealer(runner, row.ghl_location_id, source, row.qualification_snapshot.language, clean(row.qualification_snapshot.assigned_dealer_id) || undefined);
       const status = this.qualification.statusForConversation(row.qualification_snapshot, row.location_snapshot, dealer, source, now, 'due', windowStart, nextWaitingWindowAttempts);

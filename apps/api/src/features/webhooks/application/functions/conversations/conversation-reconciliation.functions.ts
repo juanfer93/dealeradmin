@@ -8,7 +8,7 @@ import { ConversationQueueService, type QueuedPauseDispatch } from './conversati
 import { ConversationQualificationFunctions } from './conversation-qualification.functions';
 import { hasCompleteHandoffDetails, nextWaitingWindowAttemptAt, waitingWindowCadence } from './waiting-window-cadence';
 import { ACTIVE_RECONCILIATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS, RECONCILIATION_LOCATION_IDS, CONVERSATION_STABILIZATION_MS } from './conversation-webhook.config';
-import { addProcessedImageEvidence, asRecord, clean, declaredNameFromInboundTranscript, extractNativeProfileName, extractNativeWhatsappPhone, inputIndicatesWhatsApp, isActionCarsSpanishNameFlow, isAttachmentEvidenceMessage, isConfiguredWhatsApp, nativeMessageChannel, safePhone, splitName } from './conversation-webhook.helpers';
+import { addProcessedImageEvidence, asRecord, clean, declaredNameFromInboundTranscript, extractNativeProfileName, extractNativeWhatsappPhone, hasInboundStatedName, inputIndicatesWhatsApp, isActionCarsSpanishNameFlow, isAttachmentEvidenceMessage, isConfiguredWhatsApp, nativeMessageChannel, safePhone, splitName } from './conversation-webhook.helpers';
 import type { ConversationMessageRow, ConversationSnapshot, LocationSnapshot, MediaReconciliationResponse, SourceConfigMap, SourceKey } from './conversation-webhook.types';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
 import { isEmptyMarker } from '../../../../leads/domain/collector-normalizer/text-cleaner';
@@ -422,6 +422,7 @@ export class ConversationReconciliationFunctions {
           ? current.previous_financing
           : previousFinancing,
         purchase_timeline: purchaseTimeline,
+        whatsapp_name_stated: whatsappChannel ? hasInboundStatedName(messages, realName) : undefined,
         documents,
         identification,
         bank_account: bankAccount,

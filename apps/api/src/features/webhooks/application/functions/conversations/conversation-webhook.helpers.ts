@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { extractRealNameFromText } from '../../../../leads/domain/collector-normalizer';
+import { extractDeclaredRealNameFromText, extractRealNameFromText, normalizeRealName } from '../../../../leads/domain/collector-normalizer';
 import { normalizePhone } from '../../../../leads/domain/phone-normalizer';
 import type { ConversationMessageRow, SourceKey, SourceConfigMap } from './conversation-webhook.types';
 
@@ -10,6 +10,18 @@ export function asRecord(value: unknown): Record<string, unknown> {
 
 export function clean(value: unknown): string {
   return value === undefined || value === null ? '' : String(value).replace(/\s+/g, ' ').trim();
+}
+
+/** A WhatsApp display name is not proof that the buyer stated their name. */
+export function hasInboundStatedName(messages: ConversationMessageRow[], realName: string): boolean {
+  const expected = normalizeRealName(realName).toLocaleLowerCase();
+  if (!expected) return false;
+  return messages.some((message) => {
+    if (message.direction !== 'inbound') return false;
+    const body = String(message.body ?? '').replace(/\r\n?/g, '\n');
+    return extractDeclaredRealNameFromText(body).toLocaleLowerCase() === expected
+      || body.split('\n').some((line) => normalizeRealName(line).toLocaleLowerCase() === expected);
+  });
 }
 
 export function normalizedChannel(value: unknown): string {

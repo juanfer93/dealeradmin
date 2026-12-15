@@ -2,7 +2,7 @@ import type { SourceConfigMap } from './conversation-webhook.types';
 
 export const CONVERSATION_STABILIZATION_MS = 15_000;
 export const WAITING_WINDOW_RETRY_INTERVAL_MS = 5 * 60 * 1000;
-export const WAITING_WINDOW_MAX_ATTEMPTS = 5;
+export const WAITING_WINDOW_MAX_ATTEMPTS = 6;
 export const PARTIAL_RECOVERY_INTERVAL_MS = 30 * 60 * 1000;
 export const PARTIAL_RECOVERY_MAX_ATTEMPTS = 10;
 export const DUE_CONVERSATION_POLL_MS = 30_000;

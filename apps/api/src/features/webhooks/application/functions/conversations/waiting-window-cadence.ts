@@ -10,6 +10,7 @@ const hasText = (value: unknown): boolean => typeof value === 'string' && value.
 /** Documents and banking evidence can arrive later; they do not slow a fully qualified handoff. */
 export function hasCompleteHandoffDetails(snapshot: ConversationSnapshot): boolean {
   return hasText(snapshot.real_name)
+    && snapshot.whatsapp_name_stated !== false
     && hasText(snapshot.phone)
     && hasText(snapshot.vehicle_type)
     && hasText(snapshot.down_payment)

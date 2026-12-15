@@ -114,6 +114,30 @@ export function extractVehicle(message: string): string {
 
   const textualCandidates = candidates.filter((candidate) => !candidate.isSyntheticEvidence);
   const latest = resolveVehicleCandidate(textualCandidates.length > 0 ? textualCandidates : candidates);
+  // A later short reply can restate several choices using a bare model and a
+  // make ("Camry y acura"). Keep the earlier category and enrich the bare
+  // model with the make already given in a previous inbound message.
+  const latestOptions = lines.map((line, index) => ({ line, index }))
+    .filter(({ line }) => line.length <= 80 && !/[?¿]/.test(line) && !isVehicleOptionPrompt(line))
+    .map(({ line, index }) => ({ index, parts: line.split(/\s+(?:o|or|y|and)\s+/i) }))
+    .filter(({ parts }) => parts.length > 1 && parts.every((part) => VEHICLE_BRANDS.test(part) || VEHICLE_MODELS.test(part) || VEHICLE_CATEGORIES.test(part)))
+    .at(-1);
+  if (latestOptions) {
+    const earlierModels = textualCandidates.filter((candidate) => candidate.hasModel && candidate.lineIndex < latestOptions.index);
+    const optionLabels = latestOptions.parts.map((part) => {
+      const label = extractVehicleLabel(part);
+      if (!VEHICLE_MODELS.test(label) || VEHICLE_BRANDS.test(label)) return label;
+      return earlierModels.find((candidate) => VEHICLE_BRANDS.test(candidate.label) && candidate.label.toLocaleLowerCase().endsWith(label.toLocaleLowerCase()))?.label ?? label;
+    });
+    const earlierCategories = lines.slice(0, latestOptions.index)
+      .filter((line) => /^(?:suv|sed[aá]n|truck|troca|pickup|van)[.!]*$/i.test(line))
+      .map((line) => extractVehicleLabel(line));
+    if (earlierModels.length || earlierCategories.length) {
+      return [...earlierCategories, ...optionLabels]
+        .filter((label, index, labels) => Boolean(label) && labels.findIndex((item) => item.toLocaleLowerCase() === label.toLocaleLowerCase()) === index)
+        .join(' o ');
+    }
+  }
   // Buyers often list alternatives across separate inbound messages instead
   // of putting them in one sentence ("Toyota Highlander" then "o Honda CR-V").
   // Keep each distinct, model-specific request in transcript order while

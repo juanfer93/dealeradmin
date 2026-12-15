@@ -71,6 +71,8 @@ export function extractTimeline(message: string): string {
     .map((line) => line.match(/^\s*((?:this week|esta semana)\b)/i)?.[1] ?? EMPTY)
     .filter(Boolean);
   const timelineEvidence = [customerEvidence, ...leadingWeeklyAnswers].filter(Boolean).join('; ');
+  const standaloneSaturday = lines.find((line) => /^(?:(?:el|este|this)\s+)?(?:s[aá]bado|saturday)[.!]*$/i.test(line));
+  if (standaloneSaturday) return normalizeTimeline(standaloneSaturday);
   const date = timelineEvidence.match(/\b(?:\d{1,2}\s+de\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)|(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+\d{1,2}(?:st|nd|rd|th)?|\d{1,2}(?:st|nd|rd|th)?\s+(?:of\s+)?(?:january|february|march|april|may|june|july|august|september|october|november|december))\b/i)?.[0];
   if (date) return timelineDate(date);
   // Conversation histories contain the dealer's own prompts. Never infer a
@@ -121,6 +123,7 @@ export function normalizeTimeline(value: string, language: CollectorLanguage = d
   if (/\b(tomorrow|today|ma[ñn]ana|hoy|now if possible|if possible now|ahora si se puede|si es posible ahora|asap|as soon as possible|immediately|inmediato|para ya|de una|ahora mismo|de inmediato|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda)\b/i.test(source)) return 'today';
   if (/\b(?:this|este|el)\s+(?:weekend|fin de semana|finde)\b/i.test(source)) return localized('this weekend', 'este fin de semana');
   if (/\b(this|esta)\s+(week|semana)\b/i.test(source)) return localized('this week', 'esta semana');
+  if (/^(?:(?:el|este|this)\s+)?(?:s[aá]bado|saturday)[.!]*$/i.test(source)) return localized('saturday', 'sábado');
   if (/\b(this|este|esta)\s+(?:month|mes|mea)\b/i.test(source)) return localized('this month', 'este mes');
   if (/\b(?:next|proxim[oa]|pr[oó]xim[oa]|siguiente)\s+(week|semana)\b|\bla\s+otra\s+semana\b/i.test(source)) return localized('next week', 'próxima semana');
   if (/\b(?:next|proxim[oa]|pr[oó]xim[oa]|siguiente)\s+(?:month|mes)\b|\b(?:el\s+)?mes que viene\b|\bmes entrante\b|\b(?:el\s+)?otro mes\b|\bend of next month\b|\ba (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes\b|\bpara (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes\b/i.test(source)) return localized('next month', 'próximo mes');

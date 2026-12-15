@@ -73,6 +73,7 @@ export type ConversationSnapshot = {
   down_payment: string;
   previous_financing?: 'yes' | 'no' | '';
   purchase_timeline: string;
+  whatsapp_name_stated?: boolean;
   documents: string;
   identification: string;
   bank_account: string;

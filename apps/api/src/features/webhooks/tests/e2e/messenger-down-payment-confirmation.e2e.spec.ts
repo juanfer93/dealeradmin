@@ -71,4 +71,20 @@ describe('Messenger down-payment confirmation E2E', () => {
       0,
     )).toEqual({ status: 'waiting_window', nextAttemptAt: '2026-11-18T20:05:00.000Z' });
   });
+
+  it('finishes complete Messenger and stated-name WhatsApp windows at 30 minutes', () => {
+    const qualification = new ConversationQualificationFunctions();
+    const location = { city: null, state: null, zip_code: null, easterns_zone: null };
+    const dealer = { id: 'dealer-action-cars', routing_config: {} } as never;
+    const started = '2026-12-15T14:00:00.000Z';
+    const complete = { real_name: 'Ana Torres', phone: '+13015550123', vehicle_type: 'SUV', down_payment: '2000', purchase_timeline: 'this month' };
+    for (const snapshot of [complete, { ...complete, whatsapp_name_stated: true }]) {
+      expect(qualification.statusForConversation(snapshot as never, location, dealer, 'action-cars', new Date('2026-12-15T14:25:00.000Z'), 'due', started, 5))
+        .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-12-15T14:30:00.000Z' });
+      expect(qualification.statusForConversation(snapshot as never, location, dealer, 'action-cars', new Date('2026-12-15T14:30:00.000Z'), 'due', started, 6))
+        .toEqual({ status: 'ready', nextAttemptAt: null });
+    }
+    expect(qualification.statusForConversation({ ...complete, whatsapp_name_stated: false } as never, location, dealer, 'action-cars', new Date('2026-12-15T14:30:00.000Z'), 'due', started, 1))
+      .toEqual({ status: 'waiting_window', nextAttemptAt: '2026-12-15T15:00:00.000Z' });
+  });
 });

@@ -2655,6 +2655,29 @@ describe('normalizeCollectorInput', () => {
     expect(normalizeCollectorInput({ message: 'Not right now. Next month.' }).purchase_timeline).toBe('next month');
   });
 
+  it('keeps Jeckson’s WhatsApp vehicle options, down payment and Saturday answer', () => {
+    const transcript = [
+      'Jeckson', 'Suv', 'Busco un acura', 'O toyota camry', 'Los  1500',
+      'Sábado', 'Si', 'Me depositan', 'Por texto por favor',
+      'Por lo que me encuentro en el trabajo', 'Si podrán mandarme catálogo de los carros',
+      'Camry y acura',
+    ].join('\n');
+    const result = normalizeCollectorInput({ source: 'arlington', channel: 'whatsapp', phone: '+17037058270', message: transcript, chat_history_log: transcript });
+    expect(result.vehicle_type).toMatch(/SUV/i);
+    expect(result.vehicle_type).toMatch(/Toyota Camry/i);
+    expect(result.vehicle_type).toMatch(/Acura/i);
+    expect(result.vehicle_type.match(/Camry/gi)).toHaveLength(1);
+    expect(result.down_payment).toBe('1500');
+    expect(result.purchase_timeline).toBe('sábado');
+  });
+
+  it('recognizes Cruz’s requested trukas dually as a truck', () => {
+    const transcript = ['Que trukas dually tiene?', 'Si', 'Y ne puede mandar la informacion ppr aqui', '8044500766', 'De $4000 a $5000 talvez mas'].join('\n');
+    const result = normalizeCollectorInput({ source: 'arlington', channel: 'messenger', contact_name: 'Cruz Juan Diego Martinez', phone: '+18044500766', message: transcript, chat_history_log: transcript });
+    expect(result.vehicle_type).toMatch(/^truck$/i);
+    expect(result.down_payment).toBe('4000 - 5000');
+  });
+
   it.each(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])('preserves a Spanish calendar month as purchase timing: %s', (month) => {
     expect(normalizeCollectorInput({ message: `para ${month}` }).purchase_timeline).toBe(month);
   });
