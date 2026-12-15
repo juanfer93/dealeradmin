@@ -6,6 +6,7 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { SafeExceptionFilter } from './common/filters/safe-exception.filter';
 import { parseEnvironment, parseMonthlyReportsConfig } from '@dealeradmin/config';
+import { startOciConversationWatchdog } from './ops/conversation-watchdog';
 
 async function bootstrap(): Promise<void> {
   const env = parseEnvironment();
@@ -30,6 +31,11 @@ async function bootstrap(): Promise<void> {
   app.setGlobalPrefix('api');
   app.enableShutdownHooks();
   await app.listen(env.PORT, '0.0.0.0');
+  startOciConversationWatchdog({
+    port: Number(env.PORT),
+    deploymentTarget: process.env.DEALERADMIN_DEPLOYMENT_TARGET,
+    cronSecret: process.env.CRON_SECRET,
+  });
 }
 
 void bootstrap();
