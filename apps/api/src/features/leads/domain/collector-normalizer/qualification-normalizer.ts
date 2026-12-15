@@ -83,7 +83,9 @@ export function extractTimeline(message: string): string {
   const explicitRelativeTiming = evidence.match(/\b(?:this weekend|este fin de semana|el fin de semana|este finde|el finde|la otra semana)\b/i)?.[0];
   if (explicitRelativeTiming) return normalizeTimeline(explicitRelativeTiming);
   const findTiming = (text: string): string => text.match(/\b(?:tomorrow|today|ma[ñn]ana|hoy|now if possible|if possible now|ahora si se puede|si es posible ahora|asap|as soon as possible|immediately|inmediato|para ya|de una|ahora mismo|right now|at this moment|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda|this week|esta semana|this month|este mes|este mea|esta mes|next week|pr[oó]xima? semana|siguiente semana|next month|pr[oó]ximo mes|siguiente mes|(?:el\s+)?mes que viene|mes entrante|el otro mes|otro mes|end of next month|a (?:fines?|finales?) del otro mes|a (?:fines?|finales?) del pr[oó]ximo mes|para (?:fines?|finales?) del (?:otro|pr[oó]ximo|siguiente) mes|within \d+ days?|en \d+ d[ií]as?|in \d+ (?:days?|weeks?|months?)|en \d+ (?:d[ií]as?|semanas?|mes(?:es)?)|in a month|en un mes|in two weeks|en dos semanas|jan(?:uary)?|enero|feb(?:ruary)?|febrero|mar(?:ch)?|marzo|apr(?:il)?|abril|may|mayo|jun(?:e)?|junio|jul(?:y)?|julio|aug(?:ust)?|agosto|sep(?:t(?:ember|iembre)?|tiembre)|setiembre|septiembre|oct(?:ober)?|octubre|nov(?:ember)?|noviembre|dec(?:ember)?|diciembre)\b/i)?.[0] ?? EMPTY;
-  const match = findTiming(evidence);
+  // A buyer may answer a payment question with "Nothing right now" and then
+  // give their actual buying window. The negative answer is not a timeline.
+  const match = findTiming(evidence.replace(/\b(?:nothing|not|no|nada)\s+(?:right now|ahora mismo)\b/gi, ' '));
   if (match) {
     const isToday = /^(?:today|hoy)$/i.test(match);
     if (isToday) {

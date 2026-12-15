@@ -2648,6 +2648,13 @@ describe('normalizeCollectorInput', () => {
     expect(normalizeCollectorInput({ message: answer }).purchase_timeline).toBe(expected);
   });
 
+  it('uses the later buying window after a negative right-now answer', () => {
+    const transcript = '540 603-8748 after 3:30\nNothing right now\nThis month if I can\nYes i have a driver license like a paystub';
+    expect(normalizeCollectorInput({ channel: 'messenger', contact_name: 'Peggy Dunivan', message: transcript }).purchase_timeline).toBe('this month');
+    expect(normalizeCollectorInput({ message: 'Nothing right now' }).purchase_timeline).toBe('');
+    expect(normalizeCollectorInput({ message: 'Not right now. Next month.' }).purchase_timeline).toBe('next month');
+  });
+
   it.each(['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'])('preserves a Spanish calendar month as purchase timing: %s', (month) => {
     expect(normalizeCollectorInput({ message: `para ${month}` }).purchase_timeline).toBe(month);
   });
