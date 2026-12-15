@@ -44,8 +44,11 @@ done
 [[ "$confirmed" == "$target" ]] || { echo "Deployment commit mismatch: expected $target, received ${confirmed:-no confirmation}" >&2; exit 1; }
 sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-monthly-report.service" /etc/systemd/system/dealeradmin-monthly-report.service
 sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-monthly-report.timer" /etc/systemd/system/dealeradmin-monthly-report.timer
+sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-conversation-watchdog.service" /etc/systemd/system/dealeradmin-conversation-watchdog.service
+sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-conversation-watchdog.timer" /etc/systemd/system/dealeradmin-conversation-watchdog.timer
 sudo -n systemctl daemon-reload
 sudo -n systemctl enable --now dealeradmin-monthly-report.timer
+sudo -n systemctl enable --now dealeradmin-conversation-watchdog.timer
 printf '%s\n' "$target" > "$state_file.tmp"
 mv "$state_file.tmp" "$state_file"
 printf 'Deployed main at %s\n' "$target"

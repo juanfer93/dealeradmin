@@ -1,0 +1,12 @@
+[Unit]
+Description=Process due DealerAdmin conversations on OCI
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/home/opc/dealeradmin
+TimeoutStartSec=5min
+ExecStart=/usr/bin/sudo -n /usr/bin/docker compose --env-file /home/opc/dealeradmin/.env.oci -f /home/opc/dealeradmin/docker-compose.oci.yml exec -T api node /app/deploy/oci/run-conversation-watchdog.mjs
