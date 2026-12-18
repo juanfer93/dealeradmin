@@ -16,6 +16,7 @@ import { DUE_CONVERSATION_POLL_MS, GHL_SOURCE_CONFIG } from './functions/convers
 import { currentLocalNow, hash, inputIndicatesWhatsApp, normalizedChannel, safePhone, sourceKey } from './functions/conversations/conversation-webhook.helpers';
 import { WebhookProcessingAuditService } from './webhook-processing-audit.service';
 import { GhlGuardService } from './ghl-guard.service';
+import { ArlingtonPageGate, hasArlingtonPageIdentity } from './arlington-page-gate';
 import type {
   ConversationSnapshot,
   ConversationWebhookResponse,
@@ -43,6 +44,7 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
   private readonly reconciliation: ConversationReconciliationFunctions;
   private readonly guard: GhlGuardService;
   private readonly dueFunctions: ConversationDueFunctions;
+  private readonly arlingtonPageGate = new ArlingtonPageGate();
 
   constructor(
     @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
@@ -176,8 +178,16 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     }
 
     const nativeConversationId = event.ghl_conversation_id?.trim() || null;
-    const conversationId = nativeConversationId || `contact:${contactId}:${event.channel}`;
+    let conversationId = nativeConversationId || `contact:${contactId}:${event.channel}`;
     const locationId = event.ghl_location_id || sourceConfig.locationId;
+    if (source === 'arlington' && event.channel === 'messenger'
+      && (process.env.NODE_ENV !== 'test' || hasArlingtonPageIdentity(input))) {
+      const page = await this.arlingtonPageGate.check(input, contactId, event.ghl_message_id, message);
+      if (page.decision !== 'allowed') {
+        return { accepted: true, eventId, conversationId, source, status: 'ignored_page' };
+      }
+      conversationId = nativeConversationId || page.conversationId || `contact:${contactId}:messenger:page:${page.pageId}`;
+    }
     if (!this.dataSource && process.env.NODE_ENV === 'test') {
       recordTestConversationEvent({ eventId, source, contactId, conversationId, message, channel: event.channel, attachments: event.message_attachments });
       return { accepted: true, eventId, conversationId, source, status: 'processed' };

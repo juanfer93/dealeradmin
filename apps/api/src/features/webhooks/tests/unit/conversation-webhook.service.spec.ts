@@ -69,6 +69,12 @@ describe('ConversationWebhookService', () => {
       channel: 'whatsapp',
     });
   });
+  it('uses the native Instagram message type over a stale WhatsApp custom field', () => {
+    expect(normalizeWebhookInput({
+      customData: { channel: 'whatsapp' },
+      message: { type: 18, body: 'Busco un SUV' },
+    }, 'whatsapp', {})).toMatchObject({ channel: 'messenger' });
+  });
   const easternsDealer = { timezone: 'America/New_York', routing_config: { group: 'Easterns' } };
 
   it('captures one inbound message using the native contact id header', async () => {
@@ -251,6 +257,35 @@ describe('ConversationWebhookService', () => {
     expect(getTestConversationEvents()).toEqual([
       expect.objectContaining({ source: 'arlington', channel: 'messenger', conversationId: 'ghl-instagram-conversation' }),
     ]);
+  });
+
+  it('ignores Arlington Ventas de Autos social webhooks before creating a lead', async () => {
+    const service = new ConversationWebhookService();
+    for (const [type, meta] of [
+      [11, { fb: { pageId: '115052938251843' } }],
+      [18, { ig: { pageId: '17841464792560797' } }],
+    ] as const) {
+      const response = await service.acceptCustomerReplied(
+        { message: { type, body: 'Busco un SUV', meta }, contact: { id: `ventas-${type}` } },
+        'arlington', {},
+      );
+      expect(response.status).toBe('ignored_page');
+    }
+    expect(getTestConversationEvents()).toEqual([]);
+  });
+
+  it('accepts Arlington Woodbridge Facebook, Instagram, and WhatsApp', async () => {
+    const service = new ConversationWebhookService();
+    const inputs = [
+      { message: { type: 11, body: 'Busco un SUV', meta: { fb: { pageId: '184742951566413' } } }, contact: { id: 'woodbridge-fb' } },
+      { message: { type: 18, body: 'Busco un SUV', meta: { ig: { pageId: '17841403160954124' } } }, contact: { id: 'woodbridge-ig' }, customData: { channel: 'messenger' } },
+      { message: { type: 19, body: 'Busco un SUV' }, contact: { id: 'woodbridge-wa' } },
+    ];
+    for (const input of inputs) {
+      const response = await service.acceptCustomerReplied(input, 'arlington', {});
+      expect(response.status).toBe('processed');
+    }
+    expect(getTestConversationEvents()).toHaveLength(3);
   });
 
   it.each(['stafford', 'fredericksburg'] as const)('uses configured WhatsApp contact.phone for %s when the buyer does not type the number', async (source) => {

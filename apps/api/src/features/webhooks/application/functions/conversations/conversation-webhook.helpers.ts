@@ -37,7 +37,7 @@ export function nativeMessageChannel(message: Record<string, unknown>): string {
   if (explicit === 'whatsapp' || explicit === 'messenger') return explicit;
   const type = clean(message.type).toLowerCase();
   if (type === '19' || type.includes('whatsapp')) return 'whatsapp';
-  if (type === '11' || type.includes('messenger') || type.includes('facebook') || type.includes('instagram')) return 'messenger';
+  if (type === '11' || type === '18' || type.includes('messenger') || type.includes('facebook') || type.includes('instagram')) return 'messenger';
   return '';
 }
 

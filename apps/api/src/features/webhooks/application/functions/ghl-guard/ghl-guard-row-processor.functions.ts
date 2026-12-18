@@ -9,6 +9,7 @@ import { GhlGuardPersistenceFunctions } from './ghl-guard-persistence.functions'
 import { GhlGuardRetryFunctions } from './ghl-guard-retry.functions';
 import type { GhlGuardClientPort, GhlGuardFailure, GhlGuardRunResult, GuardConversationRow } from './ghl-guard.types';
 import type { SourceConfigMap, SourceKey } from '../conversations/conversation-webhook.types';
+import { filterArlingtonGuardMessages } from '../../arlington-page-gate';
 
 export class GhlGuardRowProcessor {
   private readonly logger = new Logger(GhlGuardRowProcessor.name);
@@ -249,7 +250,10 @@ export class GhlGuardRowProcessor {
         return;
       }
       result.fetched += fetched.data.messages.length;
-      const persisted = await this.getPersistence().persistMessages(effectiveRow, fetched.data.messages, allowQueuedReplay);
+      const guardedMessages = source === 'arlington'
+        ? filterArlingtonGuardMessages(fetched.data.messages)
+        : fetched.data.messages;
+      const persisted = await this.getPersistence().persistMessages(effectiveRow, guardedMessages, allowQueuedReplay);
       if (persisted.skipped) {
         // The queued row can be a synthetic local snapshot whose canonical
         // sibling is already protected (for example, sent). The backup still

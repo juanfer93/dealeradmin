@@ -119,7 +119,7 @@ export class WebhooksController {
           messageId: request.header('X-DealerADMIN-Message-ID') ?? undefined,
         },
       });
-      return response.status === 'ignored_channel' ? undefined : response;
+      return response.status === 'ignored_channel' || response.status === 'ignored_page' ? undefined : response;
     } catch (error) {
       await this.ingressAudit.markError(request, error);
       throw error;

@@ -99,7 +99,7 @@ export type ConversationWebhookResponse = {
   eventId: string;
   conversationId: string;
   source: SourceKey;
-  status: 'processed' | 'duplicate_ignored' | 'suppressed' | 'stale_phone_ignored' | 'ignored_channel' | 'sent_locked';
+  status: 'processed' | 'duplicate_ignored' | 'suppressed' | 'stale_phone_ignored' | 'ignored_channel' | 'ignored_page' | 'sent_locked';
 };
 
 export type DueConversationResponse = {
