@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { isPortfolioMode, portfolioWriteBlockedMessage } from '../../infrastructure/portfolio/portfolio-repository';
 import { useLanguage } from '../../lib/i18n';
 import { createLead, updateLead } from '../../infrastructure/operator/lead-actions-api';
@@ -74,7 +75,34 @@ export function AddLeadModal({ isOpen, onClose, dealerId, onLeadAdded, editingLe
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [alreadySentLead, setAlreadySentLead] = useState<AlreadySentLead | null>(null);
+  const [visibleViewport, setVisibleViewport] = useState<{
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+  } | null>(null);
   const isEditMode = Boolean(editingLead);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const viewport = window.visualViewport;
+    if (!viewport) return undefined;
+
+    const syncViewport = () => setVisibleViewport({
+      top: viewport.offsetTop,
+      left: viewport.offsetLeft,
+      width: viewport.width,
+      height: viewport.height,
+    });
+    syncViewport();
+    viewport.addEventListener('resize', syncViewport);
+    viewport.addEventListener('scroll', syncViewport);
+    return () => {
+      viewport.removeEventListener('resize', syncViewport);
+      viewport.removeEventListener('scroll', syncViewport);
+      setVisibleViewport(null);
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -151,7 +179,7 @@ export function AddLeadModal({ isOpen, onClose, dealerId, onLeadAdded, editingLe
     }
   }
 
-  const inputClass = 'w-full rounded border border-[var(--border)] bg-[var(--page)] px-3 py-2 text-sm text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15';
+  const inputClass = 'w-full min-h-11 rounded border border-[var(--border)] bg-[var(--page)] px-3 py-2 text-base text-[var(--text)] outline-none transition-colors placeholder:text-[var(--text-muted)] focus:border-[var(--brand)] focus:ring-2 focus:ring-[var(--brand)]/15';
   const labelClass = 'mb-1 block text-xs font-semibold text-[var(--text-muted)]';
 
   function acknowledgeAlreadySent() {
@@ -160,15 +188,26 @@ export function AddLeadModal({ isOpen, onClose, dealerId, onLeadAdded, editingLe
     onLeadAdded();
   }
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm" role="presentation">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-4"
+      style={visibleViewport ? {
+        top: visibleViewport.top,
+        left: visibleViewport.left,
+        right: 'auto',
+        bottom: 'auto',
+        width: visibleViewport.width,
+        height: visibleViewport.height,
+      } : undefined}
+      role="presentation"
+    >
       <div
-        className="max-h-[calc(100vh-2rem)] w-full max-w-2xl overflow-y-auto rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-5 shadow-[0_24px_70px_rgba(19,32,29,0.22)] sm:p-6"
+        className="flex max-h-full min-h-0 w-full max-w-2xl flex-col overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[0_24px_70px_rgba(19,32,29,0.22)] sm:p-6"
         role="dialog"
         aria-modal="true"
         aria-labelledby="add-lead-modal-title"
       >
-        <div className="mb-5 flex items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
+        <div className="mb-4 flex shrink-0 items-start justify-between gap-4 border-b border-[var(--border)] pb-3 sm:mb-5 sm:pb-4">
           <div>
             <p className="mb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--brand)]">{isEditMode ? t.modal.editEyebrow : t.modal.eyebrow}</p>
             <h2 id="add-lead-modal-title" className="text-lg font-semibold tracking-[-0.02em] text-[var(--text)]">{isEditMode ? t.modal.editTitle : t.modal.title}</h2>
@@ -191,11 +230,12 @@ export function AddLeadModal({ isOpen, onClose, dealerId, onLeadAdded, editingLe
         </section> : <>
         {error && <div role="alert" className="mb-4 rounded border border-[var(--error)]/30 bg-[var(--error)]/10 px-3 py-2 text-sm text-[var(--error)]">{error}</div>}
 
-        <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4" id="manual-lead-form">
+        <form onSubmit={(event) => void handleSubmit(event)} className="flex min-h-0 flex-col" id="manual-lead-form">
+          <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain pr-1">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="manual-lead-name" className={labelClass}>{t.modal.fullName} <span aria-hidden="true">*</span></label>
-              <input id="manual-lead-name" autoFocus required name="name" value={formData.name} onChange={handleChange} className={inputClass} />
+              <input id="manual-lead-name" required name="name" value={formData.name} onChange={handleChange} className={inputClass} />
             </div>
             <div>
               <label htmlFor="manual-lead-phone" className={labelClass}>{t.modal.mobile} <span aria-hidden="true">*</span></label>
@@ -234,14 +274,16 @@ export function AddLeadModal({ isOpen, onClose, dealerId, onLeadAdded, editingLe
             <label htmlFor="manual-lead-documents" className={labelClass}>{t.modal.documents}</label>
             <input id="manual-lead-documents" name="documents" value={formData.documents} onChange={handleChange} placeholder={t.modal.placeholders.documents} className={inputClass} />
           </div>
+          </div>
 
-          <div className="flex items-center justify-end gap-3 border-t border-[var(--border)] pt-4">
-            <button type="button" onClick={onClose} disabled={loading} className="rounded border border-[var(--border)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-raised)] disabled:cursor-not-allowed disabled:opacity-50">{t.modal.cancel}</button>
-            <button type="submit" disabled={loading} className="rounded bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-50">{loading ? t.modal.saving : isEditMode ? t.modal.saveEdit : t.modal.add}</button>
+          <div className="mt-4 flex shrink-0 items-center justify-end gap-3 border-t border-[var(--border)] bg-[var(--surface)] pt-3 sm:pt-4">
+            <button type="button" onClick={onClose} disabled={loading} className="min-h-11 rounded border border-[var(--border)] px-4 py-2 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-raised)] disabled:cursor-not-allowed disabled:opacity-50">{t.modal.cancel}</button>
+            <button type="submit" disabled={loading} className="min-h-11 rounded bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[var(--brand-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--brand)] disabled:cursor-not-allowed disabled:opacity-50">{loading ? t.modal.saving : isEditMode ? t.modal.saveEdit : t.modal.add}</button>
           </div>
         </form>
         </>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
