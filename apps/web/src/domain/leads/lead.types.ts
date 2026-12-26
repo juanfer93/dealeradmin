@@ -22,6 +22,7 @@ export type Lead = {
   previousFinancing?: 'yes' | 'no' | '' | null;
   downPaymentSufficient?: boolean | null;
   qualificationStep?: string | null;
+  qualificationLanguage?: 'es' | 'en' | null;
   identification: string | null;
   bankAccount: string | null;
   documents: string | null;

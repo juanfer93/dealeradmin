@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ADVISOR_HANDOFF_VEHICLE, detectLeadLanguage, extractRecentMessagePhone, hasMinimumRoutingQualification, isAdvisorHandoffVehicle, isQualificationComplete, isValidRealName, normalizeCollectorInput as normalizeCollectorInputWithCatalog, normalizeRealName as normalizeRealNameWithCatalog } from '../../domain/collector-normalizer';
-import { isInvalidRealName } from '../../domain/collector-normalizer';
+import { isInvalidRealName, profileDisplayNameFromInput } from '../../domain/collector-normalizer';
 
 const nameCatalogMigration = readFileSync(resolve(__dirname, '../../../../database/migrations/1710000055000-InvalidRealNames.ts'), 'utf8');
 const applicationPromptNameMigration = readFileSync(resolve(__dirname, '../../../../database/migrations/1710000056000-InvalidApplicationPromptAsName.ts'), 'utf8');
@@ -893,6 +893,21 @@ describe('normalizeCollectorInput', () => {
     expect(detectLeadLanguage('English please')).toBe('en');
   });
 
+  it.each([
+    ['Quiero una camioneta. Voy a pagar en cash.', 'es'],
+    ['Estoy buscando un carro y pagaré de contado.', 'es'],
+    ['I want a truck. I will pay in cash.', 'en'],
+    ['I want a truck. Voy a pagar de contado.', 'en'],
+  ] as const)('keeps the buyer language when the payment is cash: %s', (transcript, language) => {
+    const result = normalizeCollectorInput({
+      message: transcript.split('. ').at(-1) ?? transcript,
+      chat_history_log: transcript,
+      vehicle_transcript: transcript,
+    });
+    expect(result.qualification_progress.language).toBe(language);
+    expect(result.down_payment).toBe('Pagara en cash / de contado');
+  });
+
   it('preserves a valid native GHL contact phone when the latest message is separate', () => {
     expect(normalizeCollectorInput({ phone: '(240) 681-5028', message: 'Ok' }).phone).toBe('+12406815028');
   });
@@ -1079,7 +1094,17 @@ describe('normalizeCollectorInput', () => {
   it.each(['Más Información', 'Mas informacion', 'More information', 'Más info', 'Details'])('rejects a campaign information label as a buyer name: %s', (label) => {
       expect(normalizeRealName(label)).toBe('');
       expect(normalizeCollectorInput({ channel: 'messenger', real_name: label, message: 'SUV' }).real_name).toBe('');
+      expect(profileDisplayNameFromInput({ channel: 'messenger', contact_name: label })).toBe('');
     });
+
+  it('rejects a WhatsApp campaign interest label as a buyer name', () => {
+    expect(normalizeRealName('Me Interrwa Lo del')).toBe('');
+    expect(profileDisplayNameFromInput({ channel: 'whatsapp', contact_name: 'Me Interrwa Lo del' })).toBe('');
+  });
+
+  it('rejects a Messenger vehicle question as a profile name', () => {
+    expect(profileDisplayNameFromInput({ channel: 'messenger', contact_name: 'Tienen Ford King Ranch' })).toBe('');
+  });
 
   it('keeps the declared WhatsApp name and normalizes a noisy Silverado plus dollar down answer', () => {
     const result = normalizeCollectorInput({

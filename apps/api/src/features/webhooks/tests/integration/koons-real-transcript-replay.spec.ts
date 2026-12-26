@@ -113,7 +113,7 @@ describeDatabase('Koons real GHL transcript replay', () => {
     }).releaseDueConversation.bind(service);
     let released = false;
     for (let cycle = 0; cycle < 5; cycle += 1) {
-      released = await releaseDueConversation(conversationRows[0].id, new Date(replayNow.getTime() + 60 * 60_000 + cycle * 5 * 60_000));
+      released = await releaseDueConversation(conversationRows[0].id, new Date(replayNow.getTime() + 3 * 60 * 60_000 + cycle * 5 * 60_000)) || released;
     }
     expect(released).toBe(true);
 

@@ -4,7 +4,7 @@ export function normalizePhone(phone: unknown): string {
   }
 
   const trimmed = phone.trim();
-  if (!trimmed || /[^\d\s().+\-]/.test(trimmed)) {
+  if (!trimmed || /[^\d\s().+-]/.test(trimmed)) {
     throw new Error('PHONE_INVALID');
   }
 

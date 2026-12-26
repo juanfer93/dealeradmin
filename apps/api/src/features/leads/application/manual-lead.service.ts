@@ -109,7 +109,6 @@ export class ManualLeadService {
       const names = name.split(/\s+/).filter(Boolean);
       const firstName = names[0] ?? 'Lead';
       const lastName = names.slice(1).join(' ');
-      let leadId: string;
       const insertedLeads = (await queryRunner.query(
         `INSERT INTO leads
           (canonical_phone, first_name, last_name, ghl_contact_id, ghl_location_id, source)
@@ -124,7 +123,7 @@ export class ManualLeadService {
           process.env.NODE_ENV === 'test' && process.env.E2E_USE_DATABASE === 'true' ? 'E2E Manual Console' : 'Manual Console',
         ],
       )) as LeadRow[];
-      leadId = insertedLeads[0].id;
+      const leadId = insertedLeads[0].id;
 
       await queryRunner.query(
         `INSERT INTO lead_dealers

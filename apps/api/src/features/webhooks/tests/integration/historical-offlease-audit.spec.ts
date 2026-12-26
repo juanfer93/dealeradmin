@@ -129,7 +129,7 @@ describeDatabase('historical Offlease transcript replay from production audit', 
         'Ok.',
         'Ok',
       ],
-      expected: { vehicle: 'Quiere hablar con un asesor', down: '1500', amount: 1500, minimum: null, sufficient: false, nextStep: 'vehicle_type' },
+      expected: { vehicle: 'Quiere hablar con un asesor', down: '1500', amount: 1500, minimum: null, sufficient: false, nextStep: 'complete', status: 'waiting_window' },
     },
   ];
 
@@ -183,9 +183,9 @@ describeDatabase('historical Offlease transcript replay from production audit', 
       }, source, { contactId, conversationId, messageId: `${eventId}-message`, testNow: reconcileAt ? new Date(occurredAt) : replayNow });
     }
     if (reconcileAt) {
-      const cycleStart = new Date(new Date(reconcileAt).getTime() + 60 * 60_000);
-      for (let cycle = 0; cycle < 5; cycle += 1) {
-        await service.processDueConversations(new Date(cycleStart.getTime() + cycle * 5 * 60_000), {
+      const cycleStart = new Date(new Date(reconcileAt).getTime() + 3 * 60 * 60_000);
+      for (let cycle = 0; cycle < 7; cycle += 1) {
+        await service.processDueConversations(new Date(cycleStart.getTime() + cycle * 30 * 60_000), {
           reconcileActive: false,
           runGuard: false,
           dueContactIds: [contactId],

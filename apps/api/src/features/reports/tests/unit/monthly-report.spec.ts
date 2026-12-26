@@ -51,6 +51,7 @@ describe('monthly lead reports', () => {
     const sent: ReportMail[] = [];
     const order: string[] = [];
     const query = vi.fn(async (sql: string, _params?: unknown[]) => {
+      void _params;
       order.push(sql.includes('INSERT INTO monthly_report_deliveries') ? 'insert' : 'query');
       return [];
     });

@@ -141,7 +141,6 @@ export class BulkLeadService {
     }
 
     const names = dto.name.trim().split(/\s+/).filter(Boolean);
-    let leadId: string;
     const inserted = await queryRunner.query(
       `INSERT INTO leads (canonical_phone, first_name, last_name, ghl_contact_id, ghl_location_id, source)
        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
@@ -154,7 +153,7 @@ export class BulkLeadService {
         process.env.NODE_ENV === 'test' && process.env.E2E_USE_DATABASE === 'true' ? 'E2E Bulk Console' : 'Manual Bulk Console',
       ],
     ) as LeadRow[];
-    leadId = inserted[0].id;
+    const leadId = inserted[0].id;
     const message = buildManualLeadMessage(dto.name, canonicalPhone, { ...dto, dealer_name: dealer.name });
     await queryRunner.query(
       `INSERT INTO lead_dealers

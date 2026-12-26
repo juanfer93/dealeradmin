@@ -16,6 +16,7 @@ describeDatabase('GHL Guard same-contact local API reproduction', () => {
     '*Headline:* Off Lease Motors Of Stafford\n*Source URL:* https://fb.me/7zLyw0eht\n\n¡Hola! Quiero más información',
     'Cómo puedo ver los autos',
     'Okey',
+    '¿Cuál es tu nombre completo?',
     'Melquin Morales',
     'Un camaro',
     'O un Honda',
@@ -24,7 +25,7 @@ describeDatabase('GHL Guard same-contact local API reproduction', () => {
   ].map((body, index) => ({
     id: `local-xYu-message-${index + 1}`,
     body,
-    direction: 'inbound',
+    direction: body === '¿Cuál es tu nombre completo?' ? 'outbound' : 'inbound',
     dateAdded: new Date(Date.UTC(2026, 9, 29, 14, 40 + index)).toISOString(),
   }));
 

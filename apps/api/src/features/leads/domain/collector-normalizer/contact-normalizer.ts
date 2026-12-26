@@ -82,6 +82,9 @@ export function isPhoneAreaCodeAmount(value: string, phone: string): boolean {
 const BUSINESS_NAME_MARKERS = /\b(?:auto\s*sales|motors?|dealership|dealer|llc|inc(?:orporated)?|corp(?:oration)?|company|tatuajes?|tattoos?|operaciones?|operations?|transport(?:ation)?|logistics|construction|remodeling|roofing|realty|consulting|services?|servicios?|shop|tienda|salon|barbershop|restaurant)\b/i;
 const QUALIFICATION_RESPONSE_MARKERS = /\b(?:today|hoy|asap|as soon as possible|immediately|inmediato|para ya|ahora mismo|now if possible|if possible now|ahora si se puede|si es posible ahora|lo m[aá]s pronto posible|lo antes posible|lo antes que pueda|this week|esta semana|this month|este mes|next week|pr[oó]xima? semana|siguiente semana|next month|pr[oó]ximo mes|siguiente mes|(?:el\s+)?mes que viene|el otro mes|otro mes|mes entrante|baltimore|baltimor|baltmore|baltimroe|balitmore|baltimre|baltimorre|baltimoro|balitmor|baltimo|bomltimo|maryland|where are you located|where are you|what|which|how|como\s+as[ií]|how\s+so|what\s+do\s+you\s+mean|d[oó]nde est[aá]n ubicad[oa]s?|d[oó]nde est[aá]n|qué|que|ubicaci[oó]n|ubicados?|cu[aá]l(?:\s+ser[ií]a)?|ser[ií]a|gracias|thank you|thank|vehicle|car|auto|carro|coche|veh[ií]culo|suv|sedan|truck|troca|pickup|pick-up|van|minivan|crossover|coupe|coupé|hatchback|motorcycle|moto|requirements?|requisitos?|yes|yeah|yep|sim|correct|tengo|tiene|have it|i have|i'm looking|im looking|looking for|busco|buscando|quiero|want|buy|buying|purchase|purchasing|comprar|comprando|compra|interested|si|sí|no|no tengo|papeles?|cheques?|checks?|aplicar|apply|perfecto|perfect|claro|bien|bueno)\b/i;
 const PROFILE_DISPLAY_LABEL_MARKERS = /\b(?:me\s+puede(?:s)?\s+(?:mandar|enviar)|(?:mandar|enviar)\s+(?:fotos?|informaci[oó]n)|fotos?\s+de|copiar)\b/i;
+const CAMPAIGN_INFORMATION_LABEL = /^(?:m[aá]s\s+informaci[oó]n|m[aá]s\s+info|more\s+information|details)$/i;
+const CAMPAIGN_INTEREST_LABEL = /^me\s+interrwa\s+lo\s+del$/i;
+const VEHICLE_QUESTION_PROFILE_LABEL = /^tienen?\s+(?:un[ao]?\s+)?(?:ford|honda|toyota|chevrolet|chevy|nissan|hyundai|kia|mazda|jeep|ram|gmc|bmw|audi|lexus|acura|volvo|tesla|dodge|chrysler|buick|cadillac|lincoln|subaru|volkswagen)\b/i;
 const GENERIC_VEHICLE_INTENT = /\b(?:need|needs|looking\s+for|want|wants|seeking|shopping\s+for|trying\s+to\s+find|necesito|busco|buscando|quiero|me\s+interesa)\b[\s\S]*\b(?:vehicle|car|auto|carro|coche|veh[ií]culo|truck|suv|sed[aá]n|van|camioneta|pickup|pick-up)\b/i;
 const INVENTORY_INTENT = /\b(?:inventory|inventario|see\s+(?:the\s+)?inventory|can\s+i\s+see|show\s+me|mu[eé]strame|ver\s+(?:el\s+)?inventario)\b/i;
 const GREETING_ONLY = /^(?:(?:hola|ola)[,.!?\s]+)?(?:buen\s+d[ií]a|buenos\s+d[ií]as|buenas\s+tardes|buenas\s+noches|saludos|hello|hi|hey|hola|ola|greetings)(?:[,.!?\s]+bendiciones)?[,.!?\s]*$/i;
@@ -164,6 +167,7 @@ export function normalizeRealName(value: string | null | undefined, additionalIn
   if (!isValidRealName(candidate)) return EMPTY;
   if (TECHNICAL_NAME_LABEL.test(candidate) || LOCATION_RESPONSE.test(candidate) || ENGLISH_LOCATION_RESPONSE.test(candidate)) return EMPTY;
   if (PROFILE_DISPLAY_LABEL_MARKERS.test(candidate)) return EMPTY;
+  if (CAMPAIGN_INTEREST_LABEL.test(candidate)) return EMPTY;
   // Language-selection replies are conversation metadata, not buyer names.
   if (/^(?:espa[nñ]ol|english|ingl[eé]s|i\s+speak\s+(?:english|spanish|espa[nñ]ol)|speak\s+english|hablo\s+(?:ingl[eé]s|espa[nñ]ol))$/i.test(candidate)) return EMPTY;
   if (SINGLE_WORD_NAME_BLOCKLIST.test(candidate) || isBaltimoreVariant(candidate)) return EMPTY;
@@ -185,6 +189,9 @@ export function profileDisplayNameFromInput(input: CollectorInput, invalidRealNa
     || /^\(lead\s+(?:sin\s+nombre|without\s+name)\)$/i.test(candidate)
     || ENGLISH_LOCATION_RESPONSE.test(candidate)
     || LOCATION_RESPONSE.test(candidate)
+    || CAMPAIGN_INFORMATION_LABEL.test(candidate)
+    || CAMPAIGN_INTEREST_LABEL.test(candidate)
+    || VEHICLE_QUESTION_PROFILE_LABEL.test(candidate)
     || !/\p{L}/u.test(candidate)) return EMPTY;
   if (isInvalidRealName(candidate, invalidRealNames)) return EMPTY;
   return candidate;

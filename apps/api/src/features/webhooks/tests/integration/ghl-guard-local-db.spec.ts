@@ -101,6 +101,14 @@ describeDatabase('GHL Guard retry and split recovery against local PostgreSQL', 
       const canonical = conversationRows.find((row) => row.ghl_conversation_id === `${suffix}-native`)!;
 
       await dataSource.query(
+        `UPDATE conversations
+         SET partial_recovery_enabled = true,
+             partial_recovery_next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 hour'
+         WHERE id = $1`,
+        [canonical.id],
+      );
+
+      await dataSource.query(
         `INSERT INTO conversation_messages
            (conversation_id, dedupe_key, ghl_message_id, direction, body, occurred_at, raw_payload)
          VALUES ($1, $2, $3, 'inbound', 'mensaje local dividido', CURRENT_TIMESTAMP, '{}'::jsonb)`,
@@ -110,7 +118,7 @@ describeDatabase('GHL Guard retry and split recovery against local PostgreSQL', 
         `INSERT INTO ghl_guard_logs
            (run_id, ghl_location_id, ghl_contact_id, ghl_conversation_id, conversation_id, status, error_code, next_retry_at)
          VALUES (gen_random_uuid(), $1, $2, $3, $4, 'failed', 'GHL_TIMEOUT', CURRENT_TIMESTAMP - INTERVAL '1 hour')`,
-        [locationId, primaryContactId, syntheticGhlConversationId, synthetic.id],
+        [locationId, primaryContactId, canonical.ghl_conversation_id, canonical.id],
       );
 
       const listMessages = vi.fn().mockResolvedValue({
@@ -163,7 +171,7 @@ describeDatabase('GHL Guard retry and split recovery against local PostgreSQL', 
          FROM ghl_guard_logs
          WHERE conversation_id = $1
          ORDER BY created_at DESC`,
-        [synthetic.id],
+        [canonical.id],
       ) as Array<{ status: string; error_code: string | null; reconciled: boolean; inserted_message_count: number; repaired_message_count: number }>;
       expect(guardRows[0]).toMatchObject({ status: 'succeeded', error_code: null, reconciled: true });
     } finally {

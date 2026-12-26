@@ -305,7 +305,7 @@ export class ExportReportService {
   }
 
   private uniqueDealerSheetName(dealerName: string, workbook: ExcelJS.Workbook): string {
-    const base = (dealerName.trim() || 'Sin dealer').replace(/[\\/*?:\[\]]/g, '-').replace(/\s+/g, ' ').slice(0, 31).trim() || 'Sin dealer';
+    const base = (dealerName.trim() || 'Sin dealer').replace(/[\\/*?:]|\[|\]/g, '-').replace(/\s+/g, ' ').slice(0, 31).trim() || 'Sin dealer';
     const existing = new Set(workbook.worksheets.map((sheet) => sheet.name.toLowerCase()));
     let candidate = base;
     let suffix = 2;

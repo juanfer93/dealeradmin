@@ -58,6 +58,23 @@ describe('formatQualificationLabels', () => {
 });
 
 describe('operator qualification message normalization', () => {
+  it('keeps a Spanish cash lead in Spanish for its label and copied message', () => {
+    const lead = {
+      id: 'cash-es', dealerId: 'd', dealerName: 'Dealer', name: 'Ana', phone: '+15550001111',
+      vehicleType: 'SUV', downPayment: 'Pagara en cash / de contado', identification: null,
+      bankAccount: null, documents: null, purchaseTimeline: null, status: 'pending' as const,
+      messageText: 'Ana +15550001111 SUV, Pagara en cash / de contado.',
+      createdAt: '2026-09-15T12:00:00.000Z',
+    };
+    expect(formatLeadMessage(lead)).toContain('Pagara en cash / de contado');
+    expect(formatLeadCopy(lead)).toContain('Pagara en cash / de contado');
+    expect(formatLeadMessage({ ...lead, qualificationLanguage: 'es', purchaseTimeline: 'today' })).toContain('Pagara en cash / de contado');
+    expect(formatLeadMessage({ ...lead, qualificationLanguage: 'en' })).toContain('Pay in cash');
+    expect(formatLeadMessage({ ...lead, qualificationLanguage: 'en', messageText: 'I want a truck. Voy a pagar de contado.' })).toContain('Pay in cash');
+    expect(formatLeadMessage({ ...lead, messageText: 'I want a truck. Voy a pagar de contado.' })).toContain('Pay in cash');
+    expect(formatLeadMessage({ ...lead, name: 'Truck Threshold Buyer', messageText: 'Truck Threshold Buyer +15550001111 Toyota Tacoma.' })).toContain('Pagara en cash / de contado');
+  });
+
   it('rounds 999 and keeps a down payment visible when it meets the dealer threshold', () => {
     const base = {
       id: '1', dealerId: 'd', name: 'Lead', phone: '+15550001111', vehicleType: 'SUV',

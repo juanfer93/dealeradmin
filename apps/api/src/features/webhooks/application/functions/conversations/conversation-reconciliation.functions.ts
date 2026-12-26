@@ -1,6 +1,6 @@
 import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import type { DataSource } from 'typeorm';
-import { detectLeadLanguage, extractDeclaredRealNameFromText, extractRecentMessagePhone, isAdvisorHandoffVehicle, isInvalidRealName, isQualificationComplete, isStaffordWhatsAppVehicleLabel, normalizeCollectorInput, normalizeRealName, profileDisplayNameFromInput, whatsappProfileNameFallback } from '../../../../leads/domain/collector-normalizer';
+import { detectLeadLanguage, extractDeclaredRealNameFromText, extractRealNameFromText, extractRecentMessagePhone, isAdvisorHandoffVehicle, isInvalidRealName, isQualificationComplete, isStaffordWhatsAppVehicleLabel, normalizeCollectorInput, normalizeRealName, profileDisplayNameFromInput, whatsappProfileNameFallback } from '../../../../leads/domain/collector-normalizer';
 import { evaluateDownPayment, normalizeDownPayment } from '../../../../leads/domain/down-payment';
 import { mergeMemory } from '../../../../leads/domain/collector-normalizer/qualification-memory';
 import { findQueuedConversationDuplicate } from '../../../../leads/domain/lead-duplicate';
@@ -292,8 +292,11 @@ export class ConversationReconciliationFunctions {
         : '';
       const transcriptDeclaredRealName = isInvalidRealName(transcriptDeclaredCandidate, invalidRealNames) ? '' : transcriptDeclaredCandidate;
       const messengerDeclaredName = isSocialProfileChannel ? extractDeclaredMessengerName(messengerNameMemoryTranscript, invalidRealNames) : '';
+      const inferredTranscriptName = nativeWhatsapp && !authoritativeCurrentRealName && !contactRealName
+        ? extractRealNameFromText(transcript, { invalidRealNames })
+        : '';
       const normalizedRealName = nativeWhatsapp
-        ? transcriptDeclaredRealName || authoritativeCurrentRealName || clean(normalized.real_name) || contactRealName
+        ? transcriptDeclaredRealName || (isStaffordWhatsAppVehicleLabel(inferredTranscriptName, source, channel) ? '' : inferredTranscriptName) || authoritativeCurrentRealName || clean(normalized.real_name) || contactRealName
         : isSocialProfileChannel
         ? clean(normalized.form_context?.full_name) || messengerDeclaredName || normalizedSocialProfileName || clean(normalized.real_name) || contactRealName
         : targeted

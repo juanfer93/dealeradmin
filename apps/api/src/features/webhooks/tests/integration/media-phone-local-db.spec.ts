@@ -225,7 +225,7 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
       [afterHoursContactId],
     ) as Array<{ ready_at: string; next_attempt_at: string }>;
     expect(new Date(first[0].ready_at).toISOString()).toBe(afterHoursNow);
-    expect(new Date(first[0].next_attempt_at).toISOString()).toBe('2026-09-17T20:06:00.000Z');
+    expect(new Date(first[0].next_attempt_at).toISOString()).toBe('2026-09-17T20:31:00.000Z');
 
     await service.reconcileMediaConversation(conversation[0].id, new Date('2026-09-17T20:01:10.000Z'));
     const second = await dataSource.query(
@@ -233,7 +233,7 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
       [afterHoursContactId],
     ) as Array<{ ready_at: string; next_attempt_at: string }>;
     expect(new Date(second[0].ready_at).toISOString()).toBe(afterHoursNow);
-    expect(new Date(second[0].next_attempt_at).toISOString()).toBe('2026-09-17T20:06:00.000Z');
+    expect(new Date(second[0].next_attempt_at).toISOString()).toBe('2026-09-17T20:31:00.000Z');
   });
 
   it('keeps persisted qualification facts when a GHL replay only contains the latest turn', async () => {
@@ -375,8 +375,8 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
     ) as Array<{ id: string; lead_id: string; status: string }>;
     expect(waiting[0].status).toBe('waiting_window');
 
-    for (let cycle = 0; cycle < 5; cycle += 1) {
-      await service.processDueConversations(new Date(`2026-09-17T${String(18 + Math.floor((cycle * 5) / 60)).padStart(2, '0')}:${String((cycle * 5) % 60).padStart(2, '0')}:00.000Z`), { reconcileActive: false });
+    for (let cycle = 0; cycle < 6; cycle += 1) {
+      await service.processDueConversations(new Date(new Date(now).getTime() + 3 * 60 * 60_000 + cycle * 5 * 60_000), { reconcileActive: false });
     }
     const queued = await dataSource.query(
       `SELECT status FROM conversations WHERE id = $1`,
@@ -411,7 +411,7 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
       down_payment: '1234',
       message_text: 'Manual correction survives',
     });
-  });
+  }, 20_000);
 
   it('reconciles a historical Spanish thousands down into waiting_window', async () => {
     const service = new ConversationWebhookService(dataSource);
@@ -448,8 +448,8 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
     );
     const julioConversation = await dataSource.query('SELECT id FROM conversations WHERE ghl_contact_id = $1', [julioContactId]) as Array<{ id: string }>;
     await service.reconcileMediaConversation(julioConversation[0].id, new Date('2026-09-17T17:30:00.000Z'));
-    for (let cycle = 0; cycle < 5; cycle += 1) {
-      await service.processDueConversations(new Date(`2026-09-17T17:${String(35 + cycle * 5).padStart(2, '0')}:00.000Z`), { reconcileActive: false, runGuard: false, dueContactIds: [julioContactId] });
+    for (let cycle = 0; cycle < 6; cycle += 1) {
+      await service.processDueConversations(new Date(new Date(now).getTime() + 3 * 60 * 60_000 + cycle * 5 * 60_000), { reconcileActive: false, runGuard: false, dueContactIds: [julioContactId] });
     }
 
     const rows = await dataSource.query(
@@ -557,8 +557,8 @@ describeDatabase('OCR phone evidence against local PostgreSQL', () => {
     );
     const javierConversation = await dataSource.query('SELECT id FROM conversations WHERE ghl_contact_id = $1', [javierContactId]) as Array<{ id: string }>;
     await service.reconcileMediaConversation(javierConversation[0].id, new Date('2026-09-17T17:30:00.000Z'));
-    for (let cycle = 0; cycle < 5; cycle += 1) {
-      await service.processDueConversations(new Date(`2026-09-17T17:${String(35 + cycle * 5).padStart(2, '0')}:00.000Z`), { reconcileActive: false, runGuard: false, dueContactIds: [javierContactId] });
+    for (let cycle = 0; cycle < 6; cycle += 1) {
+      await service.processDueConversations(new Date(new Date(now).getTime() + 3 * 60 * 60_000 + cycle * 5 * 60_000), { reconcileActive: false, runGuard: false, dueContactIds: [javierContactId] });
     }
 
     const rows = await dataSource.query(

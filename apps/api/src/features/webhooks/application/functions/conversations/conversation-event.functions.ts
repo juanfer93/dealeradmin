@@ -1,5 +1,5 @@
 import type { DataSource, QueryRunner } from 'typeorm';
-import { detectLeadLanguage, extractDeclaredRealNameFromText, extractRecentMessagePhone, isAdvisorHandoffVehicle, isInvalidRealName, isQualificationComplete, isStaffordWhatsAppVehicleLabel, normalizeCollectorInput, normalizeRealName, profileDisplayNameFromInput, whatsappProfileNameFallback } from '../../../../leads/domain/collector-normalizer';
+import { detectLeadLanguage, extractDeclaredRealNameFromText, extractRealNameFromText, extractRecentMessagePhone, isAdvisorHandoffVehicle, isInvalidRealName, isQualificationComplete, isStaffordWhatsAppVehicleLabel, normalizeCollectorInput, normalizeRealName, profileDisplayNameFromInput, whatsappProfileNameFallback } from '../../../../leads/domain/collector-normalizer';
 import { evaluateDownPayment, normalizeDownPayment } from '../../../../leads/domain/down-payment';
 import { mergeMemory } from '../../../../leads/domain/collector-normalizer/qualification-memory';
 import { findQueuedConversationDuplicate } from '../../../../leads/domain/lead-duplicate';
@@ -289,8 +289,12 @@ export class ConversationEventFunctions {
         : '';
       const transcriptDeclaredRealName = isInvalidRealName(transcriptDeclaredCandidate, invalidRealNames) ? '' : transcriptDeclaredCandidate;
       const messengerDeclaredName = isSocialProfileChannel ? extractDeclaredMessengerName(messengerNameMemoryTranscript, invalidRealNames) : '';
+      const inferredTranscriptName = nativeWhatsapp && !authoritativePreviousRealName && !contactRealName
+        ? extractRealNameFromText(transcript, { invalidRealNames })
+        : '';
       const realName = nativeWhatsapp
         ? transcriptDeclaredRealName
+          || (isStaffordWhatsAppVehicleLabel(inferredTranscriptName, source, event.channel) ? '' : inferredTranscriptName)
           || authoritativePreviousRealName
           || clean(normalized.real_name)
           || contactRealName

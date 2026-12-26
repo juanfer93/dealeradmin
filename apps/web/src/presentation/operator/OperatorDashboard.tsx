@@ -106,12 +106,14 @@ export function formatQualificationLabels(lead: Pick<Lead, 'identification' | 'd
 }
 
 function detectLeadLanguage(lead: Lead): 'es' | 'en' {
-  const text = [lead.vehicleType, lead.downPayment, lead.identification, lead.bankAccount, lead.documents, lead.purchaseTimeline].filter(Boolean).join(' ').toLowerCase();
+  if (lead.qualificationLanguage === 'es' || lead.qualificationLanguage === 'en') return lead.qualificationLanguage;
+  const text = [lead.messageText, lead.identification, lead.bankAccount, lead.documents, lead.purchaseTimeline].filter(Boolean).join(' ').toLowerCase()
+    .replace(/\b(?:pagara en cash\s*\/\s*de contado|pay in cash|paid in full|cash)\b/gi, '');
   if (/\bquiere\s+comprar\b/i.test(text)) return 'es';
   if (/\bwants?\s+to\s+buy\b/i.test(text)) return 'en';
-  const englishSignals = [' and ', 'wants', 'buy', 'week', 'proof', 'income', 'truck', 'cash', 'bank account', 'today', 'month', 'next'];
-  const spanishSignals = ['quiere', 'comprar', 'semana', 'prueba', 'ingreso', 'camioneta', 'cuenta', 'documento', 'hoy', 'mes', 'este', 'esta'];
-  return englishSignals.filter((signal) => text.includes(signal)).length > spanishSignals.filter((signal) => text.includes(signal)).length ? 'en' : 'es';
+  const englishSignals = text.match(/\b(?:and|i want|i need|looking|wants?|buy|week|proof|income|bank account|today|month|next)\b/gi)?.length ?? 0;
+  const spanishSignals = text.match(/\b(?:quiero|quiere|comprar|semana|prueba|ingresos?|camioneta|cuenta|documentos?|hoy|mes|este|esta)\b/gi)?.length ?? 0;
+  return englishSignals > spanishSignals ? 'en' : 'es';
 }
 
 function formatBankAccountLabel(value: string | null, language: 'es' | 'en'): string {

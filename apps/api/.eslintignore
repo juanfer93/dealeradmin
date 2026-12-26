@@ -1,2 +1,4 @@
 dist
 node_modules
+src/features/leads/domain/ghl-collector-normalizer.js
+src/features/leads/domain/ghl-collector-normalizer/source/**/*.js

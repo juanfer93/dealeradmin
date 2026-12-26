@@ -131,6 +131,7 @@ export class LeadsController {
            END
          ELSE NULL END AS "downPaymentSufficient",
          latest_conversation.qualification_snapshot->'qualification_progress'->>'step' AS "qualificationStep",
+         latest_conversation.qualification_snapshot->'qualification_progress'->>'language' AS "qualificationLanguage",
          ld.status,
          ld.reengagement_count AS "reengagementCount",
          ld.message_text AS "messageText",

@@ -821,6 +821,7 @@ Full name: Jose Eduardo Martins Cabral
 
   it('repairs a bad profile label from the name explicitly declared in the transcript', async () => {
     const query = vi.fn(async (sql: string, _params?: unknown[]) => {
+      void _params;
       if (sql.includes('SELECT c.id, c.channel')) {
         return [{
           id: 'conversation-manuel',

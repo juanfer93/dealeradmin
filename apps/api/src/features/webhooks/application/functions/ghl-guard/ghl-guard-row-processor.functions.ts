@@ -63,6 +63,27 @@ export class GhlGuardRowProcessor {
     return canonical?.ghl_conversation_id ? canonical : null;
   }
 
+  private async findLocalSyntheticConversation(row: GuardConversationRow): Promise<string | null> {
+    if (!this.dataSource || !row.ghl_conversation_id || row.ghl_conversation_id.startsWith('contact:')) return null;
+    const rows = await this.dataSource.query(
+      `SELECT synthetic.id
+       FROM conversations synthetic
+       WHERE synthetic.ghl_location_id = $1
+         AND synthetic.ghl_contact_id = $2
+         AND synthetic.id <> $3
+         AND synthetic.channel = (SELECT canonical.channel FROM conversations canonical WHERE canonical.id = $3)
+         AND synthetic.ghl_conversation_id LIKE 'contact:%'
+         AND synthetic.status NOT IN ('sent', 'duplicate_ignored')
+         AND ($4::text IS NULL
+           OR synthetic.qualification_snapshot->>'assigned_dealer_id' IS NULL
+           OR synthetic.qualification_snapshot->>'assigned_dealer_id' = $4::text)
+       ORDER BY synthetic.last_message_at DESC NULLS LAST, synthetic.updated_at DESC
+       LIMIT 1`,
+      [row.ghl_location_id, row.ghl_contact_id, row.id, row.assigned_dealer_id ?? null],
+    ) as Array<{ id: string }>;
+    return rows[0]?.id ?? null;
+  }
+
   private reconcileGuardConversation(id: string, allowSentRepair: boolean, targeted: boolean): Promise<void> {
     if (allowSentRepair) {
       return this.reconciliation.reconcileConversation(id, new Date(), true, true, targeted, false, true);
@@ -316,6 +337,7 @@ export class GhlGuardRowProcessor {
       }
       result.inserted += persisted.inserted;
       result.repaired += persisted.repaired;
+      if (!syntheticConversationId) syntheticConversationId = await this.findLocalSyntheticConversation(effectiveRow);
       const mergedMessages = syntheticConversationId && syntheticConversationId !== effectiveRow.id
         ? await this.getPersistence().mergeSyntheticConversationMessages(syntheticConversationId, effectiveRow.id)
         : 0;
