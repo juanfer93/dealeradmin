@@ -17,6 +17,7 @@ import { currentLocalNow, hash, inputIndicatesWhatsApp, normalizedChannel, safeP
 import { WebhookProcessingAuditService } from './webhook-processing-audit.service';
 import { GhlGuardService } from './ghl-guard.service';
 import { ArlingtonPageGate, hasArlingtonPageIdentity } from './arlington-page-gate';
+import { recoverGhlAttachmentCapture } from './ghl-attachment-capture';
 import type {
   ConversationSnapshot,
   ConversationWebhookResponse,
@@ -148,7 +149,7 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     const parsed = GhlCustomerRepliedSchema.safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException({ code: 'INVALID_CUSTOMER_REPLIED_PAYLOAD', issues: parsed.error.issues });
 
-    const event = { ...parsed.data, channel: normalizedChannel(parsed.data.channel) || parsed.data.channel };
+    let event = { ...parsed.data, channel: normalizedChannel(parsed.data.channel) || parsed.data.channel };
     if (event.contact_phone && !safePhone(event.contact_phone)) throw new InvalidPhoneNumber(event.contact_phone);
     const contactId = event.ghl_contact_id;
     const raw = rawBody || JSON.stringify(input);
@@ -171,8 +172,9 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
         status: 'ignored_channel',
       };
     }
-    const message = String(event.message_body ?? '').trim();
     if (!contactId) throw new UnprocessableEntityException('El webhook requiere el Contact ID nativo de GHL');
+    event = await recoverGhlAttachmentCapture(event, source, sourceConfig.locationId, headers.testNow);
+    const message = String(event.message_body ?? '').trim();
     if (!message && (!event.message_attachments || event.message_attachments.length === 0)) {
       throw new UnprocessableEntityException('El webhook requiere el cuerpo del mensaje o al menos un attachment');
     }

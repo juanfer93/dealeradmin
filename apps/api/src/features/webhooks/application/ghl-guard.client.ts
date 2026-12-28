@@ -105,6 +105,10 @@ export class GhlGuardClient {
   private readonly pageLimit = positiveInteger(process.env.GHL_GUARD_MESSAGE_PAGE_LIMIT, DEFAULT_PAGE_LIMIT);
   private readonly maxPages = positiveInteger(process.env.GHL_GUARD_MAX_PAGES, DEFAULT_MAX_PAGES);
 
+  async getMessage(token: string, messageId: string, options?: GhlGuardRequestOptions): Promise<GhlGuardFetchResult<{ message?: GhlGuardMessage }>> {
+    return this.get(`/conversations/messages/${encodeURIComponent(messageId)}`, token, options);
+  }
+
   async searchLatestConversation(token: string, locationId: string, options?: GhlGuardRequestOptions): Promise<GhlGuardFetchResult<{ conversations: GhlGuardConversation[]; total: number }>> {
     const path = `/conversations/search?locationId=${encodeURIComponent(locationId)}&limit=1&sort=desc`;
     // Contact lookup is only a discovery step. Retrying it inside the same

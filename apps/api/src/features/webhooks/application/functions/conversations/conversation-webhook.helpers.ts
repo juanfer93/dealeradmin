@@ -252,9 +252,11 @@ export function normalizeWebhookInput(input: unknown, defaultChannel: string, he
       ?? customData.ghl_location_id
       ?? customData.location_id
       ?? customData.locationId,
-    ghl_message_id: value.ghl_message_id ?? value.messageId ?? headers.messageId,
+    ghl_message_id: value.ghl_message_id ?? value.messageId ?? headers.messageId
+      ?? customData.ghl_message_id ?? customData.messageId ?? nativeMessage.id,
     ghl_contact_id: value.ghl_contact_id ?? value.contact_id ?? value.contactId ?? headers.contactId ?? nestedContact.id ?? value.id,
-    ghl_conversation_id: value.ghl_conversation_id ?? value.conversation_id ?? value.conversationId ?? headers.conversationId,
+    ghl_conversation_id: value.ghl_conversation_id ?? value.conversation_id ?? value.conversationId ?? headers.conversationId
+      ?? customData.ghl_conversation_id ?? customData.conversationId ?? nativeMessage.conversationId,
     message_body: value.message_body
       ?? value.messageBody
       ?? customData.message_body

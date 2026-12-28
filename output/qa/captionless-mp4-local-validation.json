@@ -1,0 +1,45 @@
+{
+  "environment": "isolated local PostgreSQL; local HighLevel API fixture",
+  "video_bytes": 2290,
+  "sha256": "d2779b4ded54da4d19f29f55d105c03db1e82af332f2f7be491709c98faa0269",
+  "observations": [
+    {
+      "scenario": "omitted attachment recovered by webhook",
+      "before": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "after": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "native_message_id": "qa-mp4-1798477237963-recovered-message",
+      "http_status": 200,
+      "retry_status": "duplicate_ignored"
+    },
+    {
+      "scenario": "explicit video/mp4, empty body",
+      "before": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "after": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "http_status": 200
+    },
+    {
+      "scenario": "synthetic identity promoted during sync",
+      "before": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "after": {
+        "messages": 1,
+        "attachments": 1
+      },
+      "native_message_id": "qa-mp4-1798477237963-synthetic-message"
+    }
+  ]
+}

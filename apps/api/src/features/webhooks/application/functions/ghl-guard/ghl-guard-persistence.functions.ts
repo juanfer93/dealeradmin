@@ -147,6 +147,45 @@ export class GhlGuardPersistenceFunctions {
         const body = messageBody(message);
         const occurredAt = parseOccurredAt(typeof message.dateAdded === 'string' ? message.dateAdded : undefined);
         const rawPayload = JSON.stringify({ ...message, dealeradmin_guard: { fetched_at: new Date().toISOString() } });
+        const attachments = normalizeGhlAttachments(message.attachments, typeof message.id === 'string' ? message.id : id);
+        const attachmentUrls = [...new Set(attachments.map((attachment) => attachment.sourceUrl).filter((url): url is string => Boolean(url)))];
+        const matchingNativeIds = direction === 'inbound' && !body && attachmentUrls.length > 0 ? new Set(messages.filter((candidate) => {
+          if (normalizeDirection(candidate.direction) !== 'inbound' || messageBody(candidate)) return false;
+          const candidateTime = Date.parse(String(candidate.dateAdded ?? ''));
+          if (Math.abs(candidateTime - Date.parse(occurredAt)) > 120_000 || !Number.isFinite(candidateTime)) return false;
+          const urls = [...new Set(normalizeGhlAttachments(candidate.attachments, messageId(candidate) ?? '').map((attachment) => attachment.sourceUrl).filter(Boolean))];
+          return urls.length === attachmentUrls.length && attachmentUrls.every((url) => urls.includes(url));
+        }).map(messageId)) : new Set<string>();
+        if (direction === 'inbound' && !body && attachmentUrls.length > 0 && matchingNativeIds.size === 1) {
+          // A workflow may omit the native message ID. Adopt its one matching
+          // media message when Guard supplies that ID, preserving the attachment
+          // and any extracted evidence already linked to the existing row.
+          const candidates = await runner.query(
+            `SELECT cm.id
+             FROM conversation_messages cm
+             WHERE cm.conversation_id = $1 AND cm.dedupe_key LIKE 'ghl:%'
+               AND btrim(cm.body) = '' AND cm.direction = 'inbound'
+               AND ABS(EXTRACT(EPOCH FROM (cm.occurred_at - $3::timestamptz))) <= 60
+               AND NOT EXISTS (SELECT 1 FROM conversation_messages native
+                 WHERE native.conversation_id = $1 AND native.dedupe_key = $2)
+               AND EXISTS (SELECT 1 FROM conversation_attachments a
+                 WHERE a.conversation_message_id = cm.id AND a.source_url = ANY($4::text[]))
+               AND NOT EXISTS (SELECT 1 FROM conversation_attachments a
+                 WHERE a.conversation_message_id = cm.id AND (a.source_url IS NULL OR NOT a.source_url = ANY($4::text[])))
+               AND (SELECT COUNT(DISTINCT a.source_url) FROM conversation_attachments a
+                 WHERE a.conversation_message_id = cm.id) = cardinality($4::text[])
+             FOR UPDATE`,
+            [row.id, id, occurredAt, attachmentUrls],
+          ) as Array<{ id: string }>;
+          if (candidates.length === 1) {
+            await runner.query(`UPDATE conversation_messages SET dedupe_key = $2, ghl_message_id = $2,
+              occurred_at = $3::timestamptz, raw_payload = $4::jsonb WHERE id = $1`,
+            [candidates[0].id, id, occurredAt, rawPayload]);
+            await runner.query(`UPDATE conversation_attachments SET ghl_message_id = $2,
+              ghl_conversation_id = $3, updated_at = CURRENT_TIMESTAMP WHERE conversation_message_id = $1`,
+            [candidates[0].id, id, row.ghl_conversation_id]);
+          }
+        }
         const insertedRows = await runner.query(
           `INSERT INTO conversation_messages (conversation_id, dedupe_key, ghl_message_id, direction, body, occurred_at, raw_payload)
            VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7::jsonb)
@@ -168,7 +207,6 @@ export class GhlGuardPersistenceFunctions {
         ) as Array<{ id: string }>;
         if (repairedRows[0]) repaired += 1;
 
-        const attachments = normalizeGhlAttachments(message.attachments, typeof message.id === 'string' ? message.id : id);
         for (const attachment of attachments) {
           await runner.query(
             `INSERT INTO conversation_attachments
