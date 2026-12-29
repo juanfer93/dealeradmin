@@ -208,6 +208,9 @@ function formatDate(value: string, language: 'es' | 'en') {
 
 export function dealerIdentity(name: string): { group: string; location: string } {
   const normalized = name.trim();
+  if (/^arlington woodbridge ventas$/i.test(normalized)) {
+    return { group: 'Arlington Woodbridge ventas', location: 'Woodbridge' };
+  }
   if (/^arlington motors of woodbridge$/i.test(normalized)) {
     return { group: 'Arlington Motors of Woodbridge', location: 'Woodbridge' };
   }

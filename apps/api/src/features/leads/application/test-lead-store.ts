@@ -41,6 +41,7 @@ export const OFFLEASE_FREDERICKSBURG_LOCATION_IDS = {
 } as const;
 
 export const ARLINGTON_WOODBRIDGE_LOCATION_ID = '9v8zH9Y5eLiiJwZTZDci';
+export const ARLINGTON_VENTAS_LOCATION_ID = 'FYDadNYsyorrukI7BJNR';
 export const KOONS_FREDERICKSBURG_LOCATION_ID = 'xuHo0opTO2g5edIuPJRl';
 export const KOONS_FREDERICKSBURG_EN_LOCATION_ID = 'ozAIEblxTjrh0PfoaHge';
 export const KOONS_CULPEPER_LOCATION_ID = 'bTNJHpNZ8FaS1PUHkuUq';
@@ -67,6 +68,7 @@ export const testDealers: TestDealer[] = [
   { id: EASTERN_DEALER_IDS.laurel, code: 'DLR-EAST-LAUR', name: 'Easterns Laurel', pendingCount: 1, manualAssignment: true },
   { id: EASTERN_DEALER_IDS.sterling, code: 'DLR-EAST-STER', name: 'Easterns Sterling', pendingCount: 0, manualAssignment: true },
   { id: 'dealer-arlington-woodbridge', code: 'ARL-WOOD', name: 'Arlington Motors of Woodbridge', pendingCount: 0, ghlLocationId: ARLINGTON_WOODBRIDGE_LOCATION_ID },
+  { id: 'dealer-arlington-ventas', code: 'ARL-VENTAS', name: 'Arlington Woodbridge ventas', pendingCount: 0, ghlLocationId: ARLINGTON_VENTAS_LOCATION_ID },
   { id: 'dealer-koons-fred', code: 'KOONS-FRED', name: 'Koons de Fredericksburg', pendingCount: 0, ghlLocationId: KOONS_FREDERICKSBURG_LOCATION_ID },
   { id: 'dealer-koons-fred-eng', code: 'KOONS-FRED-ENG', name: 'Koons Automotive of Fredericksburg', pendingCount: 0, ghlLocationId: KOONS_FREDERICKSBURG_EN_LOCATION_ID },
   { id: 'dealer-koons-culpeper', code: 'KOONS-CULPEPER', name: 'Koons Automotive of Culpeper', pendingCount: 0, ghlLocationId: KOONS_CULPEPER_LOCATION_ID },

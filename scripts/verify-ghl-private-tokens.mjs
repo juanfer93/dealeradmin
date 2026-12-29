@@ -26,6 +26,7 @@ const LOCATIONS = [
   ['FREDERICKSBURG_2', 'bAuMEQeH48xAtu9tAMFf'],
   ['EASTERNS', 'xN2LSSl62okzv9GnOJPU'],
   ['ARLINGTON', '9v8zH9Y5eLiiJwZTZDci'],
+  ['ARLINGTON_VENTAS', 'FYDadNYsyorrukI7BJNR'],
   ['KOONS_FRED', 'xuHo0opTO2g5edIuPJRl'],
   ['KOONS_FRED_ENG', 'ozAIEblxTjrh0PfoaHge'],
   ['KOONS_CULPEPER', 'bTNJHpNZ8FaS1PUHkuUq'],

@@ -30,6 +30,7 @@ export const GHL_GUARD_TOKEN_ENV_BY_SOURCE: Record<SourceKey, string> = {
   'fredericksburg-2': 'GHL_PRIVATE_TOKEN_FREDERICKSBURG_2',
   easterns: 'GHL_PRIVATE_TOKEN_EASTERNS',
   arlington: 'GHL_PRIVATE_TOKEN_ARLINGTON',
+  'arlington-ventas': 'GHL_PRIVATE_TOKEN_ARLINGTON_VENTAS',
   'koons-fred': 'GHL_PRIVATE_TOKEN_KOONS_FRED',
   'koons-fred-eng': 'GHL_PRIVATE_TOKEN_KOONS_FRED_ENG',
   'koons-culpeper': 'GHL_PRIVATE_TOKEN_KOONS_CULPEPER',

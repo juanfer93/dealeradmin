@@ -18,6 +18,10 @@ describe('Meta ad click ID', () => {
 });
 
 describe('dealerIdentity', () => {
+  it('shows Arlington sales as its own dealer identity', () => {
+    expect(dealerIdentity('Arlington Woodbridge ventas')).toEqual({ group: 'Arlington Woodbridge ventas', location: 'Woodbridge' });
+    expect(dealerIdentity('Arlington Motors of Woodbridge').group).toBe('Arlington Motors of Woodbridge');
+  });
   it('keeps Koons dealer names out of the Offlease group', () => {
     expect(dealerIdentity('Koons de Fredericksburg')).toEqual({
       group: 'Koons de Fredericksburg',

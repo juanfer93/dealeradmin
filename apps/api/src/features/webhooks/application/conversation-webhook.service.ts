@@ -149,6 +149,11 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     const parsed = GhlCustomerRepliedSchema.safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException({ code: 'INVALID_CUSTOMER_REPLIED_PAYLOAD', issues: parsed.error.issues });
 
+    if (source === 'arlington-ventas' && parsed.data.ghl_location_id
+      && parsed.data.ghl_location_id !== sourceConfig.locationId) {
+      throw new UnprocessableEntityException('La ubicación GHL no corresponde a Arlington Woodbridge ventas');
+    }
+
     let event = { ...parsed.data, channel: normalizedChannel(parsed.data.channel) || parsed.data.channel };
     if (event.contact_phone && !safePhone(event.contact_phone)) throw new InvalidPhoneNumber(event.contact_phone);
     const contactId = event.ghl_contact_id;

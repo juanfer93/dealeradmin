@@ -70,6 +70,7 @@ import { InvalidWhatsAppProfileNames1710000061000 } from './database/migrations/
 import { PauseEasternsAndRetireAction1710000062000 } from './database/migrations/1710000062000-PauseEasternsAndRetireAction';
 import { AlphaMotorsportsDealer1710000054000 } from './database/migrations/1710000054000-AlphaMotorsportsDealer';
 import { POSTGRES_EXTRA } from './database/postgres-connection-options';
+import { ArlingtonWoodbridgeVentasDealer1710000063000 } from './database/migrations/1710000063000-ArlingtonWoodbridgeVentasDealer';
 
 const databaseModule = TypeOrmModule.forRootAsync({
       useFactory: () => {
@@ -140,6 +141,7 @@ const databaseModule = TypeOrmModule.forRootAsync({
             DeploymentRegistry1710000059000,
             InvalidWhatsAppProfileNames1710000061000,
             PauseEasternsAndRetireAction1710000062000,
+            ArlingtonWoodbridgeVentasDealer1710000063000,
           ],
           migrationsRun: true,
           ssl: env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,

@@ -1,4 +1,5 @@
 import { DataSource } from 'typeorm';
+import { ArlingtonWoodbridgeVentasDealer1710000063000 } from './migrations/1710000063000-ArlingtonWoodbridgeVentasDealer';
 import { InitialSchema1710000000000 } from './migrations/1710000000000-InitialSchema';
 import { AddLeadFinancialDetails1710000001000 } from './migrations/1710000001000-AddLeadFinancialDetails';
 import { Day5EasternsRouting1710000002000 } from './migrations/1710000002000-Day5EasternsRouting';
@@ -129,6 +130,7 @@ export const AppDataSource = new DataSource({
     EnableArlingtonWhatsApp1710000058000,
     DeploymentRegistry1710000059000,
     PauseEasternsAndRetireAction1710000062000,
+    ArlingtonWoodbridgeVentasDealer1710000063000,
   ],
   migrationsTableName: 'migrations',
   synchronize: false,
