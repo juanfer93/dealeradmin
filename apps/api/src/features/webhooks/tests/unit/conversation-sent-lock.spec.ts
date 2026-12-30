@@ -29,6 +29,7 @@ describe('sent identity lock', () => {
         location_snapshot: {},
       }),
       isLeadSent: vi.fn().mockResolvedValue(true),
+      findExistingLeadReengagement: vi.fn().mockResolvedValue(null),
     };
     const eventFunctions = new ConversationEventFunctions(
       { createQueryRunner: () => runner } as never,
@@ -86,6 +87,7 @@ describe('sent identity lock', () => {
         location_snapshot: {},
       }),
       isLeadSent: vi.fn().mockResolvedValue(true),
+      findExistingLeadReengagement: vi.fn().mockResolvedValue(null),
     };
     const eventFunctions = new ConversationEventFunctions(
       { createQueryRunner: () => runner } as never,

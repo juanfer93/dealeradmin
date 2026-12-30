@@ -257,12 +257,9 @@ describe('Protección contra re-procesamiento (Smart Merge)', () => {
     expect(result).toEqual({ accepted: true, eventId: 'evt-retryable-failure', status: 'processed' });
     expect(queryRunner.query.mock.calls.some(([sql]) => sql.includes("SET status = 'pending'"))).toBe(true);
     expect(queryRunner.commitTransaction).toHaveBeenCalled();
-    expect(resolveDealer).toHaveBeenCalledWith(
-      expect.objectContaining({ qualification_memory: expect.stringContaining('BALTIMORE') }),
-      queryRunner,
-      'dealer-easterns',
-      'loc-easterns',
-    );
+    expect(resolveDealer).not.toHaveBeenCalled();
+    const saved=queryRunner.query.mock.calls.find(([sql])=>sql.includes('INSERT INTO lead_dealers')) as [string,unknown[]] | undefined;
+    expect(saved?.[1]?.[9]).toBe('dealer-easterns');
   });
 
   it('reconstruye un lead borrado aunque su evento anterior figure como processed', async () => {

@@ -20,9 +20,8 @@ function createRunner(results: unknown[][]) {
 function createController(runner: ReturnType<typeof createRunner>) {
   const dataSource = { createQueryRunner: vi.fn(() => runner) };
   const authService = { verifySession: vi.fn(() => true) };
-  const copyLeadService = { execute: vi.fn() };
   const conversationWebhookService = { queueLeadForBotSilence: vi.fn(async () => ({ queued: true })) };
-  return new LeadsController(dataSource as never, authService as never, copyLeadService as never, conversationWebhookService as never);
+  return new LeadsController(dataSource as never, authService as never, conversationWebhookService as never);
 }
 
 describe('LeadsController deletion', () => {
@@ -191,11 +190,9 @@ describe('LeadsController queue read', () => {
         .mockResolvedValueOnce([{ count: 0 }]),
     };
     const authService = { verifySession: vi.fn(() => true) };
-    const copyLeadService = { execute: vi.fn() };
     const controller = new LeadsController(
       dataSource as never,
       authService as never,
-      copyLeadService as never,
       { queueLeadForBotSilence: vi.fn(async () => ({ queued: true })) } as never,
     );
 
@@ -216,8 +213,7 @@ describe('LeadsController queue read', () => {
         .mockResolvedValueOnce([{ count: 0 }]),
     };
     const authService = { verifySession: vi.fn(() => true) };
-    const copyLeadService = { execute: vi.fn() };
-    const controller = new LeadsController(dataSource as never, authService as never, copyLeadService as never, { queueLeadForBotSilence: vi.fn(async () => ({ queued: true })) } as never);
+    const controller = new LeadsController(dataSource as never, authService as never, { queueLeadForBotSilence: vi.fn(async () => ({ queued: true })) } as never);
 
     await controller.list({ cookies: {} } as never, 'sent');
     expect(dataSource.query.mock.calls[0]?.[0]).toContain("$1 <> 'sent' OR ld.queue_archived_at IS NULL");
@@ -236,7 +232,6 @@ describe('LeadsController queue read', () => {
     const controller = new LeadsController(
       dataSource as never,
       { verifySession: vi.fn(() => true) } as never,
-      { execute: vi.fn() } as never,
       { queueLeadForBotSilence: vi.fn() } as never,
     );
 
@@ -309,9 +304,8 @@ describe('LeadsController queue status synchronization', () => {
         .mockResolvedValueOnce([]),
     };
     const authService = { verifySession: vi.fn(() => true) };
-    const copyLeadService = { execute: vi.fn() };
     const conversationWebhookService = { queueLeadForBotSilence: vi.fn(async () => ({ queued: true })) };
-    const controller = new LeadsController(dataSource as never, authService as never, copyLeadService as never, conversationWebhookService as never);
+    const controller = new LeadsController(dataSource as never, authService as never, conversationWebhookService as never);
 
     await expect(controller.updateStatus({ cookies: {} } as never, 'lead-1', {
       status: 'sent',
@@ -337,7 +331,6 @@ describe('LeadsController conversation history', () => {
     const controller = new LeadsController(
       dataSource as never,
       { verifySession: vi.fn(() => true) } as never,
-      { execute: vi.fn() } as never,
       { queueLeadForBotSilence: vi.fn() } as never,
     );
 

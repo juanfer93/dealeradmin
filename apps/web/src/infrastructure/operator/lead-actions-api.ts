@@ -23,11 +23,3 @@ export function importLeads(dealerId: string, text: string) {
     body: JSON.stringify({ text }),
   });
 }
-
-export function reassignLead(leadId: string, currentDealerId: string, targetDealerId: string) {
-  return apiFetch(`/api/leads/${leadId}/reassign`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ currentDealerId, targetDealerId }),
-  });
-}

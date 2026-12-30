@@ -153,9 +153,17 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     const parsed = GhlCustomerRepliedSchema.safeParse(body);
     if (!parsed.success) throw new UnprocessableEntityException({ code: 'INVALID_CUSTOMER_REPLIED_PAYLOAD', issues: parsed.error.issues });
 
-    if (source === 'arlington-ventas' && parsed.data.ghl_location_id
+    if (parsed.data.ghl_location_id
       && parsed.data.ghl_location_id !== sourceConfig.locationId) {
-      throw new UnprocessableEntityException('La ubicación GHL no corresponde a Arlington Woodbridge ventas');
+      // A dealer can retain multiple historical GHL locations. Accept only
+      // aliases with the same authoritative owner, never another dealer.
+      const owners = this.dataSource ? await this.dataSource.query(
+        `SELECT resolve_lead_owner($1) AS expected, resolve_lead_owner($2) AS actual`,
+        [sourceConfig.locationId, parsed.data.ghl_location_id],
+      ) as Array<{expected:string|null;actual:string|null}> : [];
+      if (!owners[0]?.expected || owners[0].expected !== owners[0].actual) {
+        throw new UnprocessableEntityException('La ubicación GHL no corresponde al dealer configurado para este webhook');
+      }
     }
 
     let event = { ...parsed.data, channel: normalizedChannel(parsed.data.channel) || parsed.data.channel };

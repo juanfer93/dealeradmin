@@ -62,6 +62,7 @@ import { POSTGRES_EXTRA } from './postgres-connection-options';
 import { ConversationHistoryRetention1710000064000 } from './migrations/1710000064000-ConversationHistoryRetention';
 import { HistoryRetentionSchedule1710000065000 } from './migrations/1710000065000-HistoryRetentionSchedule';
 import { HistoryRetentionNotifications1710000066000 } from './migrations/1710000066000-HistoryRetentionNotifications';
+import { ExclusiveDealerOwnership1710000067000 } from './migrations/1710000067000-ExclusiveDealerOwnership';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -137,6 +138,7 @@ export const AppDataSource = new DataSource({
     ConversationHistoryRetention1710000064000,
     HistoryRetentionSchedule1710000065000,
     HistoryRetentionNotifications1710000066000,
+    ExclusiveDealerOwnership1710000067000,
   ],
   migrationsTableName: 'migrations',
   synchronize: false,

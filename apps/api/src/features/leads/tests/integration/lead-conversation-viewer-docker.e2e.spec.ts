@@ -53,7 +53,6 @@ describeDockerDatabase('Lead conversation viewer against Docker PostgreSQL', () 
     controller = new LeadsController(
       dataSource as never,
       { verifySession: () => true } as never,
-      { execute: async () => undefined } as never,
       { queueLeadForBotSilence: async () => undefined } as never,
     );
   }, 20_000);

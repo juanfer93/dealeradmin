@@ -11,7 +11,7 @@ export type SourceConfig = {
 };
 export type SourceConfigMap = Record<SourceKey, SourceConfig>;
 
-export type LeadRow = { id: string; canonical_phone: string | null; first_name: string | null; last_name: string | null };
+export type LeadRow = { id: string; canonical_phone: string | null; first_name: string | null; last_name: string | null; owner_dealer_id?: string | null };
 export type DealerRow = { id: string; code: string; name: string; timezone: string; routing_config: { group?: string; language?: CollectorLanguage; allocation_key?: string; allocation_order?: number; assignment_mode?: 'manual' | 'automatic' } | null };
 export type ConversationRow = {
   id: string;

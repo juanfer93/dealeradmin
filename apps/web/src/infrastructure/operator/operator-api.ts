@@ -35,11 +35,3 @@ export function deleteLeads(items: Array<{ leadId: string; dealerId: string }>) 
     body: JSON.stringify({ items }),
   });
 }
-
-export function copyLead(leadId: string, sourceDealerId: string, targetDealerId: string) {
-  return apiFetch(`/api/leads/${encodeURIComponent(leadId)}/copy`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sourceDealerId, targetDealerId }),
-  });
-}

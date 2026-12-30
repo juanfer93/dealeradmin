@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   ConflictException,
+  GoneException,
   Controller,
   Delete,
   Get,
@@ -19,8 +20,7 @@ import { DataSource } from 'typeorm';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { UpdateLeadSchema, type UpdateLeadDto } from '@dealeradmin/contracts';
 import { AuthService } from '../../auth/application/auth.service';
-import { copyTestLead, deleteTestLead, getTestManualLeads, isTestLeadDeleted, testDealers, testLead, smartMergeTestLead, easternsTestLead, updateTestLeadStatus, reassignTestLead, updateTestLead } from '../application/test-lead-store';
-import { CopyLeadService } from '../application/copy-lead.service';
+import { deleteTestLead, getTestManualLeads, isTestLeadDeleted, testDealers, testLead, smartMergeTestLead, easternsTestLead, updateTestLeadStatus, updateTestLead } from '../application/test-lead-store';
 import { ConversationWebhookService } from '../../webhooks/application/conversation-webhook.service';
 import { buildManualLeadMessage } from '../domain/manual-message-builder';
 import { normalizeDownPayment } from '../domain/down-payment';
@@ -31,9 +31,7 @@ import { metaWhatsappAttribution } from '../domain/meta-whatsapp-attribution';
 import { purgeLeadForDealer } from '../application/lead-deletion';
 import {
   BulkDeleteRequestDto,
-  CopyLeadRequestDto,
   LeadStatusRequestDto,
-  ReassignLeadRequestDto,
   UpdateLeadRequestDto,
 } from './lead-request.dto';
 
@@ -60,7 +58,6 @@ export class LeadsController {
   constructor(
     @Optional() @InjectDataSource() private readonly dataSource: DataSource | undefined,
     @Inject(AuthService) private readonly authService: AuthService,
-    @Inject(CopyLeadService) private readonly copyLeadService: CopyLeadService,
     @Inject(ConversationWebhookService) private readonly conversationWebhookService: ConversationWebhookService,
   ) {}
 
@@ -776,84 +773,17 @@ export class LeadsController {
     }
   }
 
+  // Tombstones prevent old browser bundles from moving or copying contacts.
   @Patch(':id/reassign')
-  async reassign(
-    @Req() request: Request,
-    @Param('id') leadId: string,
-    @Body() body: ReassignLeadRequestDto,
-  ) {
+  reassign(@Req() request: Request) {
     this.requireSession(request);
-    if (typeof body.currentDealerId !== 'string' || typeof body.targetDealerId !== 'string' || !body.currentDealerId || !body.targetDealerId) {
-      throw new BadRequestException('Current and target dealers are required');
-    }
-    if (body.currentDealerId === body.targetDealerId) {
-      throw new BadRequestException('The target dealer must be different');
-    }
-    if (process.env.NODE_ENV === 'test' && process.env.E2E_USE_DATABASE !== 'true') {
-      if (!reassignTestLead(leadId, body.currentDealerId, body.targetDealerId)) {
-        throw new BadRequestException('Lead not found or cannot be reassigned');
-      }
-      return { success: true, message: 'Lead reasignado exitosamente.' };
-    }
-
-    if (!this.dataSource) throw new UnauthorizedException('Lead data is unavailable');
-    const dealers = await this.dataSource.query(
-      `SELECT id, name, routing_config->>'assignment_mode' AS assignment_mode
-       FROM dealers
-       WHERE id = ANY($1::uuid[]) AND active = true`,
-      [[body.currentDealerId, body.targetDealerId]],
-    ) as Array<{ id: string; name: string; assignment_mode: string | null }>;
-    if (dealers.length !== 2) throw new BadRequestException('The source or target dealer is not available');
-    const currentDealer = dealers.find((dealer) => dealer.id === body.currentDealerId)!;
-    const targetDealer = dealers.find((dealer) => dealer.id === body.targetDealerId)!;
-    if (currentDealer.assignment_mode !== 'manual') throw new BadRequestException('Only paused dealer leads can be reassigned from this queue');
-    if (targetDealer.assignment_mode === 'manual') throw new BadRequestException('The target dealer is paused');
-    const result = await this.dataSource.query(
-      `UPDATE lead_dealers
-       SET assigned_dealer_id = $1,
-           routing_override = true,
-           routing_reason = $2,
-           routing_status = 'manual_override',
-           updated_at = CURRENT_TIMESTAMP
-       WHERE lead_id = $3
-         AND COALESCE(assigned_dealer_id, dealer_id) = $4
-         AND status = 'pending'
-       RETURNING lead_id`,
-      [body.targetDealerId, `Manual override: ${currentDealer.name} -> ${targetDealer.name}`, leadId, body.currentDealerId],
-    );
-    if (result.length === 0) throw new BadRequestException('Lead not found or cannot be reassigned');
-    return { success: true, message: 'Lead reasignado exitosamente.' };
+    throw new GoneException('Los leads permanecen exclusivamente en su dealer de origen.');
   }
 
   @Post(':id/copy')
-  async copy(
-    @Req() request: Request,
-    @Param('id') leadId: string,
-    @Body() body: CopyLeadRequestDto,
-  ) {
+  copy(@Req() request: Request) {
     this.requireSession(request);
-    if (typeof body.sourceDealerId !== 'string' || typeof body.targetDealerId !== 'string' || !body.sourceDealerId || !body.targetDealerId) {
-      throw new BadRequestException('El dealer origen y el dealer destino son obligatorios');
-    }
-    if (body.sourceDealerId === body.targetDealerId) {
-      throw new BadRequestException('El dealer destino debe ser diferente al dealer origen');
-    }
-
-    if (process.env.NODE_ENV === 'test' && process.env.E2E_USE_DATABASE !== 'true') {
-      const result = copyTestLead(leadId, body.sourceDealerId, body.targetDealerId);
-      if (!result.ok) {
-        if (result.reason === 'duplicate') {
-          throw new ConflictException('No se puede copiar: ya existe un lead con el mismo nombre y teléfono en el dealer destino.');
-        }
-        throw new BadRequestException('Lead origen no encontrado o dealer destino inválido');
-      }
-      return { success: true, leadId, sourceDealerId: body.sourceDealerId, targetDealerId: body.targetDealerId };
-    }
-
-    return this.copyLeadService.execute(leadId, {
-      sourceDealerId: body.sourceDealerId,
-      targetDealerId: body.targetDealerId,
-    });
+    throw new GoneException('La copia de leads entre dealers fue eliminada permanentemente.');
   }
 
   private parseStatus(status?: string): LeadStatus {

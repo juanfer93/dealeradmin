@@ -75,6 +75,7 @@ import { ArlingtonWoodbridgeVentasDealer1710000063000 } from './database/migrati
 import { ConversationHistoryRetention1710000064000 } from './database/migrations/1710000064000-ConversationHistoryRetention';
 import { HistoryRetentionSchedule1710000065000 } from './database/migrations/1710000065000-HistoryRetentionSchedule';
 import { HistoryRetentionNotifications1710000066000 } from './database/migrations/1710000066000-HistoryRetentionNotifications';
+import { ExclusiveDealerOwnership1710000067000 } from './database/migrations/1710000067000-ExclusiveDealerOwnership';
 
 const databaseModule = TypeOrmModule.forRootAsync({
       useFactory: () => {
@@ -149,6 +150,7 @@ const databaseModule = TypeOrmModule.forRootAsync({
             ConversationHistoryRetention1710000064000,
             HistoryRetentionSchedule1710000065000,
             HistoryRetentionNotifications1710000066000,
+            ExclusiveDealerOwnership1710000067000,
           ],
           migrationsRun: true,
           ssl: env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,

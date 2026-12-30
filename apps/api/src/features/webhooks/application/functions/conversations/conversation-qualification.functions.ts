@@ -1,4 +1,4 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException } from '@nestjs/common';
 import type { QueryRunner } from 'typeorm';
 import { buildWhatsAppMessage } from '../../../../leads/domain/message-builder';
 import { hasMinimumRoutingQualification, type CollectorLanguage } from '../../../../leads/domain/collector-normalizer';
@@ -10,6 +10,7 @@ import {
   GHL_SOURCE_CONFIG,
   STALE_PHONE_REENTRY_DAYS,
 } from './conversation-webhook.config';
+import { normalizeLeadName } from '../../../../leads/domain/lead-duplicate';
 import { safePhone } from './conversation-webhook.helpers';
 import { hasCompleteHandoffDetails, INCOMPLETE_WAITING_WINDOW_DURATION_MS, nextWaitingWindowAttemptAt, waitingWindowCadence } from './waiting-window-cadence';
 import { UnresolvedLocationException } from './conversation-webhook.errors';
@@ -40,9 +41,17 @@ function sameDealerLocationSql(conversationAlias: string): string {
          )`;
 }
 
+export type ReturningLead = LeadRow & {
+  remembered_qualification?: Record<string, unknown>;
+  remembered_location?: Record<string, unknown>;
+  history_pruned_before?: string | Date | null;
+  reengagement_due?: boolean;
+  previous_status?: string;
+};
+
 export class ConversationQualificationFunctions {
   constructor(
-    private readonly georoutingService?: GeoroutingService,
+    _georoutingService?: GeoroutingService,
     private readonly sourceConfig: SourceConfigMap = GHL_SOURCE_CONFIG,
   ) {}
 
@@ -65,133 +74,88 @@ export class ConversationQualificationFunctions {
   }
 
   async findExistingLeadReengagement(
-    runner: QueryRunner,
-    phone: string,
-    dealerId: string,
-    currentConversationId: string,
-    currentConversationCreatedAt: string | Date,
-    currentMessageOccurredAt: string | Date,
-    locationId: string,
-  ): Promise<LeadRow | null> {
-    if (!phone) return null;
+    runner: QueryRunner, phone: string, dealerId: string,
+    currentConversationId: string, currentConversationCreatedAt: string | Date,
+    currentMessageOccurredAt: string | Date, locationId: string,
+    name: string, currentLeadId: string,
+  ): Promise<ReturningLead | null> {
+    if (!phone || !normalizeLeadName(name)) return null;
     const rows = await runner.query(
-      `SELECT l.id, l.canonical_phone, l.first_name, l.last_name
+      `SELECT l.id,l.canonical_phone,l.first_name,l.last_name,ld.status AS previous_status,
+         memory.qualification_snapshot || jsonb_build_object(
+           'vehicle_type',COALESCE(NULLIF(ld.vehicle_type,''),memory.qualification_snapshot->>'vehicle_type',''),
+           'down_payment',COALESCE(NULLIF(ld.down_payment,''),memory.qualification_snapshot->>'down_payment',''),
+           'purchase_timeline',COALESCE(NULLIF(ld.purchase_timeline,''),memory.qualification_snapshot->>'purchase_timeline',''),
+           'documents',COALESCE(NULLIF(ld.documents,''),memory.qualification_snapshot->>'documents',''),
+           'identification',COALESCE(NULLIF(ld.identification,''),memory.qualification_snapshot->>'identification',''),
+           'bank_account',COALESCE(NULLIF(ld.bank_account,''),memory.qualification_snapshot->>'bank_account','')
+         ) AS remembered_qualification,
+         memory.location_snapshot AS remembered_location,
+         memory.history_pruned_before,
+         activity.last_message_at <= $6::timestamptz - INTERVAL '12 hours' AS reengagement_due
        FROM leads l
-       INNER JOIN lead_dealers ld ON ld.lead_id = l.id
-       WHERE (
-           l.canonical_phone = $1
-           OR EXISTS (
-             SELECT 1
-             FROM conversations phone_evidence_conversation
-             WHERE phone_evidence_conversation.lead_id = l.id
-               AND phone_evidence_conversation.qualification_snapshot->>'phone' = $1
-               AND ${sameDealerLocationSql('phone_evidence_conversation')}
-           )
-         )
-         AND (ld.dealer_id = $2::uuid OR COALESCE(ld.assigned_dealer_id, ld.dealer_id) = $2::uuid)
-         AND ld.status IN ('pending', 'queued', 'sent')
-         AND (ld.status <> 'sent' OR ld.sent_at IS NOT NULL)
-         AND (
-           ld.created_at < $3::timestamptz
-           OR NOT EXISTS (
-             SELECT 1
-             FROM conversations current_lead_conversation
-             WHERE current_lead_conversation.lead_id = l.id
-           )
-           OR EXISTS (
-             SELECT 1
-             FROM conversations current_lead_conversation
-             WHERE current_lead_conversation.id = $4
-               AND current_lead_conversation.lead_id = l.id
-               AND ${sameDealerLocationSql('current_lead_conversation')}
-               AND current_lead_conversation.status IN ('queued', 'sent')
-               AND current_lead_conversation.last_message_at <= $6::timestamptz - INTERVAL '24 hours'
-               AND EXISTS (
-                 SELECT 1
-                 FROM conversation_messages current_lead_message
-                 WHERE current_lead_message.conversation_id = current_lead_conversation.id
-                   AND current_lead_message.occurred_at <= $6::timestamptz - INTERVAL '24 hours'
-               )
-           )
-         )
-         AND (
-           NOT EXISTS (
-             SELECT 1
-             FROM conversations any_lead_conversation
-             WHERE any_lead_conversation.lead_id = l.id
-           )
-           OR EXISTS (
-             SELECT 1
-             FROM conversations old_lead_conversation
-             WHERE old_lead_conversation.lead_id = l.id
-               AND old_lead_conversation.id <> $4
-               AND ${sameDealerLocationSql('old_lead_conversation')}
-               AND old_lead_conversation.status IN ('queued', 'sent')
-               AND old_lead_conversation.last_message_at <= $3::timestamptz - INTERVAL '24 hours'
-               AND EXISTS (
-                 SELECT 1
-                 FROM conversation_messages old_lead_message
-                 WHERE old_lead_message.conversation_id = old_lead_conversation.id
-               )
-           )
-           OR EXISTS (
-             SELECT 1
-             FROM conversations current_lead_conversation
-             WHERE current_lead_conversation.id = $4
-               AND current_lead_conversation.lead_id = l.id
-               AND ${sameDealerLocationSql('current_lead_conversation')}
-               AND current_lead_conversation.status IN ('queued', 'sent')
-               AND current_lead_conversation.last_message_at <= $6::timestamptz - INTERVAL '24 hours'
-               AND EXISTS (
-                 SELECT 1
-                 FROM conversation_messages current_lead_message
-                 WHERE current_lead_message.conversation_id = current_lead_conversation.id
-                   AND current_lead_message.occurred_at <= $6::timestamptz - INTERVAL '24 hours'
-               )
-           )
-         )
-       ORDER BY ld.sent_at DESC NULLS LAST, l.updated_at DESC, l.created_at DESC
-       LIMIT 1
-       FOR UPDATE OF l`,
-      [phone, dealerId, currentConversationCreatedAt, currentConversationId, locationId, currentMessageOccurredAt],
-    ) as LeadRow[];
-    return rows[0] ?? null;
+       INNER JOIN lead_dealers ld ON ld.lead_id=l.id
+       INNER JOIN LATERAL (
+         SELECT c.qualification_snapshot,c.location_snapshot,c.history_pruned_before,c.last_message_at
+         FROM conversations c WHERE c.lead_id=l.id
+           AND ${sameDealerLocationSql('c')}
+           AND (c.status IN ('queued','sent') OR (ld.status='sent' AND c.id<>$4::uuid))
+           AND (c.id<>$4::uuid OR l.id=$8::uuid)
+         ORDER BY c.last_message_at DESC NULLS LAST,c.created_at DESC LIMIT 1
+       ) memory ON true
+       INNER JOIN LATERAL (
+         SELECT max(contact_activity.last_message_at) AS last_message_at
+         FROM conversations contact_activity WHERE contact_activity.lead_id=l.id
+           AND ${sameDealerLocationSql('contact_activity')}
+           AND (contact_activity.id<>$4::uuid OR contact_activity.last_message_at < $6::timestamptz)
+       ) activity ON true
+       WHERE $3::timestamptz IS NOT NULL AND ld.dealer_id=$2::uuid
+         AND COALESCE(ld.assigned_dealer_id,ld.dealer_id)=$2::uuid
+         AND l.owner_dealer_id=$2::uuid
+         AND (l.canonical_phone=$1 OR EXISTS (
+           SELECT 1 FROM conversations phone_evidence_conversation
+           WHERE phone_evidence_conversation.lead_id=l.id
+             AND phone_evidence_conversation.qualification_snapshot->>'phone'=$1
+             AND ${sameDealerLocationSql('phone_evidence_conversation')}
+         ))
+         AND LOWER(REGEXP_REPLACE(TRIM(CONCAT_WS(' ',l.first_name,l.last_name)), '\\s+', ' ', 'g'))=$7
+       ORDER BY ld.created_at,l.created_at,l.id LIMIT 1 FOR UPDATE OF l`,
+      [phone,dealerId,currentConversationCreatedAt,currentConversationId,locationId,currentMessageOccurredAt,normalizeLeadName(name),currentLeadId],
+    ) as ReturningLead[];
+    const match=rows[0];
+    // Select the canonical card before testing inactivity. Excluding a recent
+    // canonical card in SQL could incorrectly merge it into a later duplicate.
+    return match && (match.id!==currentLeadId || match.reengagement_due===true) ? match : null;
   }
 
   async reassignConversationToLead(
-    runner: QueryRunner,
-    conversationId: string,
-    duplicateLeadId: string,
-    existingLeadId: string,
+    runner: QueryRunner, conversationId: string, duplicateLeadId: string, existingLeadId: string,
   ): Promise<void> {
-    const duplicateRows = await runner.query(
-      `SELECT ghl_contact_id, ghl_location_id FROM leads WHERE id = $1 FOR UPDATE`,
-      [duplicateLeadId],
-    ) as Array<{ ghl_contact_id: string; ghl_location_id: string }>;
-    const duplicate = duplicateRows[0];
-    if (!duplicate) return;
+    // Keep each native GHL identity on its conversation. Future webhooks find
+    // the canonical lead through that identity instead of replacing its IDs.
     await runner.query(
-      `UPDATE conversations
-       SET lead_id = $2, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $3 AND lead_id = $1`,
-      [duplicateLeadId, existingLeadId, conversationId],
+      `UPDATE conversations SET lead_id=$2,updated_at=CURRENT_TIMESTAMP
+       WHERE lead_id=$1 AND ($3::uuid IS NOT NULL)`, [duplicateLeadId,existingLeadId,conversationId],
     );
+    // A prior worker may already have queued the duplicate. Preserve its
+    // snapshots and documents on the moved conversations, fill missing facts
+    // on the original card, then remove only the redundant same-dealer card.
+    await runner.query(`UPDATE lead_dealers original SET
+      vehicle_type=COALESCE(NULLIF(original.vehicle_type,''),duplicate.vehicle_type),
+      down_payment=COALESCE(NULLIF(original.down_payment,''),duplicate.down_payment),
+      purchase_timeline=COALESCE(NULLIF(original.purchase_timeline,''),duplicate.purchase_timeline),
+      documents=COALESCE(NULLIF(original.documents,''),duplicate.documents),
+      identification=COALESCE(NULLIF(original.identification,''),duplicate.identification),
+      bank_account=COALESCE(NULLIF(original.bank_account,''),duplicate.bank_account)
+      FROM lead_dealers duplicate WHERE original.lead_id=$2 AND duplicate.lead_id=$1
+        AND duplicate.dealer_id=original.dealer_id
+        AND original.dealer_id=(SELECT owner_dealer_id FROM leads WHERE id=$2)`,[duplicateLeadId,existingLeadId]);
+    await runner.query(`DELETE FROM lead_dealers WHERE lead_id=$1
+      AND dealer_id=(SELECT owner_dealer_id FROM leads WHERE id=$2)`,[duplicateLeadId,existingLeadId]);
     await runner.query(
-      `UPDATE leads SET ghl_contact_id = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $1`,
-      [duplicateLeadId, `merged-${duplicateLeadId}`],
-    );
-    await runner.query(
-      `UPDATE leads
-       SET ghl_contact_id = $2, ghl_location_id = $3, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1`,
-      [existingLeadId, duplicate.ghl_contact_id, duplicate.ghl_location_id],
-    );
-    await runner.query(
-      `DELETE FROM leads
-       WHERE id = $1
-         AND NOT EXISTS (SELECT 1 FROM conversations WHERE lead_id = $1)
-         AND NOT EXISTS (SELECT 1 FROM lead_dealers WHERE lead_id = $1)`,
-      [duplicateLeadId],
+      `DELETE FROM leads WHERE id=$1
+         AND NOT EXISTS (SELECT 1 FROM conversations WHERE lead_id=$1)
+         AND NOT EXISTS (SELECT 1 FROM lead_dealers WHERE lead_id=$1)`, [duplicateLeadId],
     );
   }
 
@@ -204,6 +168,11 @@ export class ConversationQualificationFunctions {
       [locationId],
     ) as DealerRow[];
     if (rows.length === 0) throw new UnresolvedLocationException(locationId);
+    if (assignedDealerId) {
+      const owner=rows.find(row=>row.id===assignedDealerId);
+      if (owner) return owner;
+      throw new BadRequestException('El dealer propietario de este contacto GHL no está disponible para esta ubicación');
+    }
     if (source === 'action-cars') {
       const selectedLanguage = language ?? 'es';
       const dealer = rows.find((row) => row.routing_config?.language === selectedLanguage);
@@ -253,7 +222,11 @@ export class ConversationQualificationFunctions {
   async upsertLead(runner: QueryRunner, input: { locationId: string; contactId: string; phone: string | null; firstName: string; lastName: string }): Promise<LeadRow> {
     const canonicalPhone = safePhone(input.phone);
     const existing = await runner.query(
-      `SELECT id, canonical_phone, first_name, last_name FROM leads WHERE ghl_location_id = $1 AND ghl_contact_id = $2 FOR UPDATE`,
+      `SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l
+       WHERE EXISTS (SELECT 1 FROM conversations c WHERE c.lead_id=l.id AND c.ghl_location_id=$1 AND c.ghl_contact_id=$2)
+          OR (l.ghl_location_id=$1 AND l.ghl_contact_id=$2)
+       ORDER BY EXISTS (SELECT 1 FROM conversations c WHERE c.lead_id=l.id AND c.ghl_location_id=$1 AND c.ghl_contact_id=$2) DESC
+       LIMIT 1 FOR UPDATE OF l`,
       [input.locationId, input.contactId],
     ) as LeadRow[];
     if (existing[0]) {
@@ -272,19 +245,20 @@ export class ConversationQualificationFunctions {
     }
     const inserted = await runner.query(
       `INSERT INTO leads (canonical_phone, first_name, last_name, ghl_contact_id, ghl_location_id, source)
-       VALUES ($1, $2, $3, $4, $5, 'GHL Customer Replied') RETURNING id, canonical_phone, first_name, last_name`,
+       VALUES ($1, $2, $3, $4, $5, 'GHL Customer Replied') RETURNING id, canonical_phone, first_name, last_name, owner_dealer_id`,
       [canonicalPhone, input.firstName, input.lastName, input.contactId, input.locationId],
     ) as LeadRow[];
     return inserted[0];
   }
 
-  async isLeadSent(runner: QueryRunner, leadId: string): Promise<boolean> {
+  async isLeadSent(runner: QueryRunner, leadId: string, dealerId?: string): Promise<boolean> {
     const rows = await runner.query(
       `SELECT 1
        FROM lead_dealers
        WHERE lead_id = $1 AND status = 'sent'
+         AND ($2::uuid IS NULL OR (dealer_id=$2::uuid AND COALESCE(assigned_dealer_id,dealer_id)=$2::uuid))
        LIMIT 1`,
-      [leadId],
+      [leadId, dealerId ?? null],
     ) as Array<Record<string, unknown>>;
     return rows.length > 0;
   }
@@ -517,23 +491,9 @@ export class ConversationQualificationFunctions {
     ) as ExistingDealerLead[];
     const current = existing[0];
     const manualAssignment = sourceDealer.routing_config?.assignment_mode === 'manual';
-    const usesEasternsGeorouting = !manualAssignment && source === 'easterns' && sourceDealer.routing_config?.group === 'Easterns';
-    const georoutingService = this.georoutingService;
-    if (usesEasternsGeorouting && !georoutingService) throw new ServiceUnavailableException('Georouting service is not available');
-    const routing = manualAssignment
-      ? { dealerId: sourceDealer.id, reason: 'Easterns paused: manual dealer assignment required' }
-      : usesEasternsGeorouting
-      ? await georoutingService!.resolveDealer(
-        { ...location, qualification_memory: snapshot.qualification_memory },
-        runner,
-        sourceDealer.id,
-        this.sourceConfig[source].locationId,
-      )
-      : { dealerId: sourceDealer.id, reason: `GHL ${source} source dealer` };
-    const alreadySent = current?.status === 'sent';
-    const preservesAssignment = Boolean(current?.routing_override || alreadySent);
-    const assignedDealerId = preservesAssignment ? current?.assigned_dealer_id || routing.dealerId : routing.dealerId;
-    const routingReason = preservesAssignment ? current?.routing_reason || routing.reason : routing.reason;
+    const routing = { dealerId: sourceDealer.id, reason: `GHL ${source} source dealer` };
+    const assignedDealerId = sourceDealer.id;
+    const routingReason = routing.reason;
     const messageLanguage = snapshot.qualification_progress?.language ?? snapshot.language;
     const fallbackLeadName = messageLanguage === 'en' ? '(Lead without name)' : '(Lead sin nombre)';
     const messageText = buildWhatsAppMessage(snapshot.real_name || fallbackLeadName, snapshot.phone, {
@@ -555,7 +515,7 @@ export class ConversationQualificationFunctions {
          purchase_timeline = COALESCE(NULLIF(EXCLUDED.purchase_timeline, ''), lead_dealers.purchase_timeline),
          documents = COALESCE(NULLIF(EXCLUDED.documents, ''), lead_dealers.documents),
          easterns_zone = COALESCE(NULLIF(EXCLUDED.easterns_zone, ''), lead_dealers.easterns_zone),
-         assigned_dealer_id = CASE WHEN lead_dealers.status = 'sent' OR lead_dealers.routing_override THEN lead_dealers.assigned_dealer_id ELSE EXCLUDED.assigned_dealer_id END,
+         assigned_dealer_id = EXCLUDED.assigned_dealer_id,
          routing_status = CASE WHEN lead_dealers.status = 'sent' OR lead_dealers.routing_override THEN lead_dealers.routing_status ELSE EXCLUDED.routing_status END,
          routing_reason = CASE WHEN lead_dealers.status = 'sent' OR lead_dealers.routing_override THEN lead_dealers.routing_reason ELSE EXCLUDED.routing_reason END,
          status = CASE WHEN $16::boolean THEN 'pending' WHEN lead_dealers.status = 'sent' THEN 'sent' ELSE 'pending' END,

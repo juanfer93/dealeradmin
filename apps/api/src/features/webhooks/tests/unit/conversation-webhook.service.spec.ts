@@ -305,9 +305,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: `evt-${source}-whatsapp-phone` }];
         if (sql.includes('FROM dealers')) return [{ id: `dealer-${source}`, code: source.toUpperCase(), name: `Off Lease ${source}`, timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [];
         if (sql.includes('INSERT INTO leads')) return [{ id: 'lead-stafford-whatsapp', canonical_phone: '+14438144460', first_name: 'Lead', last_name: '' }];
         if (sql.includes('FROM conversations c')) return [];
         if (sql.includes('FROM conversations')) return [];
@@ -462,6 +463,7 @@ describe('ConversationWebhookService', () => {
   it('synchronizes an existing queued dealer row when a later Messenger message adds the make/model', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('FROM lead_dealers')) return [{
           status: 'pending', routing_status: 'resolved', assigned_dealer_id: 'dealer-fredericksburg',
           routing_override: false, routing_reason: 'GHL fredericksburg source dealer', vehicle_type: '',
@@ -504,9 +506,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-new-alex' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-stafford', code: 'STAFFORD', name: 'Offlease Motors Stafford', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [{ id: 'lead-alex', canonical_phone: '+17712024963', first_name: 'Alex', last_name: 'Rivas' }];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [{ id: 'lead-alex', canonical_phone: '+17712024963', first_name: 'Alex', last_name: 'Rivas' }];
         if (sql.includes('EXISTS (') && sql.includes('FROM conversation_messages cm')) return [{
           id: 'conversation-alex', status: 'queued', qualification_snapshot: {}, location_snapshot: {}, has_previous_message: false,
         }];
@@ -535,6 +538,7 @@ describe('ConversationWebhookService', () => {
   it('reactiva automáticamente una relación rechazada cuando la conversación completa la calificación', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('FROM lead_dealers')) return [{
           status: 'rejected', routing_status: 'not_qualified', assigned_dealer_id: 'dealer-fredericksburg',
           routing_override: false, routing_reason: 'Manual audit: incomplete qualification', vehicle_type: 'Honda Civic',
@@ -570,7 +574,7 @@ describe('ConversationWebhookService', () => {
     expect(upsert?.[1]?.[12]).toBe('pending');
   });
 
-  it('recalcula una asignación automática anterior para respetar la rotación Easterns', async () => {
+  it('conserva el dealer de origen aunque georouting proponga otro dealer', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => sql.includes('FROM lead_dealers') ? [{
         status: 'pending', routing_status: 'resolved', assigned_dealer_id: 'd1111111-1111-1111-1111-111111111111',
@@ -598,16 +602,11 @@ describe('ConversationWebhookService', () => {
     );
 
     const upsert = queryRunner.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO lead_dealers')) as [string, unknown[]] | undefined;
-    expect(resolveDealer).toHaveBeenCalledWith(
-      expect.objectContaining({ city: 'Baltimore', easterns_zone: 'baltimore' }),
-      queryRunner,
-      'd1111111-1111-1111-1111-111111111111',
-      'xN2LSSl62okzv9GnOJPU',
-    );
-    expect(upsert?.[1]?.[9]).toBe('d2222222-2222-2222-2222-222222222222');
+    expect(resolveDealer).not.toHaveBeenCalled();
+    expect(upsert?.[1]?.[9]).toBe('d1111111-1111-1111-1111-111111111111');
   });
 
-  it('conserva una reasignación manual Easterns aunque llegue una nueva ruta automática', async () => {
+  it('impide que una reasignación heredada cambie el dealer de un contacto GHL', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => sql.includes('FROM lead_dealers') ? [{
         status: 'pending', routing_status: 'manual_override', assigned_dealer_id: 'd2222222-2222-2222-2222-222222222222',
@@ -635,7 +634,7 @@ describe('ConversationWebhookService', () => {
     );
 
     const upsert = queryRunner.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO lead_dealers')) as [string, unknown[]] | undefined;
-    expect(upsert?.[1]?.[9]).toBe('d2222222-2222-2222-2222-222222222222');
+    expect(upsert?.[1]?.[9]).toBe('d1111111-1111-1111-1111-111111111111');
     expect(upsert?.[1]?.[10]).toBe(true);
   });
 
@@ -1017,6 +1016,7 @@ describe('ConversationWebhookService', () => {
   it('alternates to Millersville when the latest valid assignment is White Marsh', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('FROM dealers')) return [
           { id: 'dealer-millersville', code: 'EAST-MILLERSVILLE', name: 'Easterns Millersville', timezone: 'America/New_York', routing_config: { allocation_key: 'easterns-millersville', allocation_order: 0 } },
           { id: 'dealer-white-marsh', code: 'EAST-WHITE-MARSH', name: 'Easterns Nissan of White Marsh', timezone: 'America/New_York', routing_config: { allocation_key: 'easterns-millersville', allocation_order: 1 } },
@@ -1036,6 +1036,7 @@ describe('ConversationWebhookService', () => {
   it('starts the cycle with Millersville when there is no valid assignment history', async () => {
     const queryRunner = {
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('FROM dealers')) return [
           { id: 'dealer-millersville', code: 'EAST-MILLERSVILLE', name: 'Easterns Millersville', timezone: 'America/New_York', routing_config: { allocation_key: 'easterns-millersville', allocation_order: 0 } },
           { id: 'dealer-white-marsh', code: 'EAST-WHITE-MARSH', name: 'Easterns Nissan of White Marsh', timezone: 'America/New_York', routing_config: { allocation_key: 'easterns-millersville', allocation_order: 1 } },
@@ -1061,10 +1062,11 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('FROM invalid_real_names')) return [{ normalized_value: 'lead' }];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-existing-name' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-stafford', code: 'STAFFORD', name: 'Offlease Motors Stafford', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [{ id: 'lead-existing', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [{ id: 'lead-existing', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
         if (sql.includes('FROM leads l')) return [];
         if (sql.includes('FROM conversations')) return [{ id: 'conversation-existing', status: 'partial', qualification_snapshot: {}, location_snapshot: {} }];
         if (sql.includes('FROM conversation_messages')) return [{ body: 'I am looking for an SUV.', direction: 'inbound', occurred_at: new Date().toISOString() }];
@@ -1095,9 +1097,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-messenger-phone' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-fredericksburg', code: 'FREDERICKSBURG', name: 'Off Lease Fredericksburg', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [];
         if (sql.includes('INSERT INTO leads')) return [{ id: 'lead-messenger-phone', canonical_phone: null, first_name: 'Lead', last_name: '' }];
         if (sql.includes('FROM conversations c')) return [];
         if (sql.includes('FROM conversations')) return [];
@@ -1130,9 +1133,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-messenger-phone-match' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-fredericksburg', code: 'FREDERICKSBURG', name: 'Off Lease Fredericksburg', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [];
         if (sql.includes('INSERT INTO leads')) return [{ id: 'lead-messenger-phone-match', canonical_phone: null, first_name: 'Lead', last_name: '' }];
         if (sql.includes('FROM conversations c')) return [];
         if (sql.includes('FROM conversations')) return [];
@@ -1179,6 +1183,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-ambiguous-conversation' }];
         if (sql.includes('FROM dealers')) return [
           { id: 'dealer-one', code: 'STAFFORD', name: 'Stafford', timezone: 'America/New_York', routing_config: {} },
@@ -1207,9 +1212,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-status-cast' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-stafford', code: 'STAFFORD', name: 'Stafford', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [{ id: 'lead-status-cast', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [{ id: 'lead-status-cast', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
         if (sql.includes('FROM leads l')) return [];
         if (sql.includes('FROM conversations')) return [{ id: 'conversation-status-cast', status: 'partial', qualification_snapshot: {}, location_snapshot: {} }];
         if (sql.includes('FROM conversation_messages')) return [{ body: 'I need an SUV.', direction: 'inbound', occurred_at: new Date().toISOString() }];
@@ -1239,9 +1245,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-queued-duplicate' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-stafford', code: 'STAFFORD', name: 'Stafford', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [];
         if (sql.includes('INSERT INTO leads')) return [{ id: 'lead-new', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
         if (sql.includes('FROM conversations c\n')) return [{
           id: 'lead-queued',
@@ -1441,9 +1448,10 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-phone-correction' }];
         if (sql.includes('FROM dealers')) return [{ id: 'dealer-stafford', code: 'STAFFORD', name: 'Stafford', timezone: 'America/New_York', routing_config: {} }];
-        if (sql.includes('FROM leads WHERE ghl_location_id')) return [{ id: 'lead-phone-correction', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
+        if (sql.includes('SELECT l.id,l.canonical_phone,l.first_name,l.last_name,l.owner_dealer_id FROM leads l')) return [{ id: 'lead-phone-correction', canonical_phone: '+13015550123', first_name: 'Ana', last_name: 'Torres' }];
         if (sql.includes('FROM conversations')) return [{ id: 'conversation-phone-correction', status: 'partial', qualification_snapshot: {}, location_snapshot: {} }];
         if (sql.includes('FROM conversation_messages')) return [{ body: 'Mi nuevo número es 804-309-2531', direction: 'inbound', occurred_at: new Date().toISOString() }];
         if (sql.includes('UPDATE leads') && sql.includes('canonical_phone = $2')) return [{ id: 'lead-phone-correction', canonical_phone: '+18043092531', first_name: 'Ana', last_name: 'Torres' }];
@@ -1563,6 +1571,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('SET LOCAL lock_timeout')) return [];
         if (sql.includes('pg_advisory_xact_lock')) return [];
         if (sql.includes('FROM lead_deletion_suppressions')) return [];
@@ -1598,6 +1607,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('SET LOCAL lock_timeout')) return [];
         if (sql.includes('pg_advisory_xact_lock')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-suppressed' }];
@@ -1643,6 +1653,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('SELECT c.id, c.channel')) return [{
           id: 'conversation-reconcile',
           channel: 'messenger',
@@ -1713,6 +1724,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('SELECT c.id, c.channel')) return [{
           id: 'conversation-danilo',
           channel: 'messenger',
@@ -1785,7 +1797,7 @@ describe('ConversationWebhookService', () => {
     }));
   });
 
-  it('records an unresolved location with a pending-classification fallback', async () => {
+  it('rejects another source location before persisting an event', async () => {
     const runner = {
       connect: vi.fn(),
       startTransaction: vi.fn(),
@@ -1793,6 +1805,7 @@ describe('ConversationWebhookService', () => {
       release: vi.fn(),
       isTransactionActive: true,
       query: vi.fn(async (sql: string) => {
+        if (sql.includes('AS reengagement_due')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'unmapped-event' }];
         if (sql.includes('FROM dealers')) return [];
         return [];
@@ -1816,17 +1829,13 @@ describe('ConversationWebhookService', () => {
       },
       'arlington',
       { contactId: 'unmapped-contact', requestId: 'request-unmapped-location' },
-    )).rejects.toMatchObject({ name: 'UnresolvedLocationException' });
+    )).rejects.toMatchObject({ name: 'UnprocessableEntityException' });
 
     expect(processingAudit.recordFromPayload).toHaveBeenCalledWith(expect.objectContaining({
       requestId: 'request-unmapped-location',
-      status: 'pending_classification',
-      errorCode: 'UnresolvedLocationException',
-      metadata: expect.objectContaining({
-        exception: 'UnresolvedLocationException',
-        fallback_status: 'Pendiente de Clasificación',
-      }),
+      status: 'failed',
+      errorCode: 'UnprocessableEntityException',
     }));
-    expect(runner.rollbackTransaction).toHaveBeenCalledOnce();
+    expect(runner.startTransaction).not.toHaveBeenCalled();
   });
 });

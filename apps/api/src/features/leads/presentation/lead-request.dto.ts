@@ -78,30 +78,6 @@ export class LeadStatusRequestDto {
   dealerId!: string;
 }
 
-export class ReassignLeadRequestDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  currentDealerId!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  targetDealerId!: string;
-}
-
-export class CopyLeadRequestDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  sourceDealerId!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  targetDealerId!: string;
-}
-
 export class BulkDeleteItemRequestDto {
   @IsString()
   @IsNotEmpty()

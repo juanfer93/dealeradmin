@@ -178,7 +178,7 @@ suite.sequential('History retention on isolated PostgreSQL and real webhook HTTP
       await runner.commitTransaction();
     } catch(error){await runner.rollbackTransaction();throw error;} finally{await runner.release();}
     expect(await db.query(`INSERT INTO conversation_messages(conversation_id,dedupe_key,ghl_message_id,body,occurred_at) VALUES($1,$2,$2,'Replayed native ID with new timestamp',CURRENT_TIMESTAMP) RETURNING id`,[rotated,`${prefix}-main-old`])).toHaveLength(0);
-    const controller=new LeadsController(db,{verifySession:()=>true} as never,{} as never,{} as never);
+    const controller=new LeadsController(db,{verifySession:()=>true} as never,{} as never);
     const viewer=await controller.conversation({cookies:{dealeradmin_session:'local'}} as never,leadId,dealerId);
     expect(viewer.conversations[0].historyPrunedBefore).toBeTruthy();
     expect(viewer.conversations.flatMap(row=>row.messages).some(m=>m.body==='Documento adjunto')).toBe(true);

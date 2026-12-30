@@ -1,7 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  addTestManualLead,
-  copyTestLead,
   deleteTestLead,
   resetTestLeadStore,
   testLead,
@@ -9,7 +7,6 @@ import {
   testDealers,
   updateTestLead,
 } from '../../application/test-lead-store';
-import { EASTERN_DEALER_IDS } from '../../../routing/domain/services/georouting.service';
 
 describe('Identidad de lead por dealer en fixtures', () => {
   beforeEach(() => resetTestLeadStore());
@@ -51,46 +48,7 @@ describe('Identidad de lead por dealer en fixtures', () => {
     }));
   });
 
-  it('bloquea el duplicado en el dealer destino pero permite el mismo lead en otro dealer', () => {
-    addTestManualLead(
-      'dealer-stafford',
-      {
-        name: testLead.name,
-        phone: testLead.phone,
-        vehicle_type: testLead.vehicleType,
-        down_payment: testLead.downPayment,
-        identification: testLead.identification,
-        bank_account: testLead.bankAccount,
-        documents: testLead.documents,
-        purchase_timeline: testLead.purchaseTimeline,
-      },
-      testLead.phone,
-      testLead.messageText,
-    );
 
-    expect(copyTestLead(testLead.id, 'dealer-fredericksburg', 'dealer-stafford')).toEqual({ ok: false, reason: 'duplicate' });
-    expect(copyTestLead(testLead.id, 'dealer-fredericksburg', EASTERN_DEALER_IDS.rosedale)).toEqual({ ok: true });
-  });
-
-  it('permite el mismo teléfono en el dealer destino cuando el nombre es diferente', () => {
-    addTestManualLead(
-      'dealer-stafford',
-      {
-        name: 'Otro Cliente',
-        phone: testLead.phone,
-        vehicle_type: 'SUV',
-        down_payment: '',
-        identification: '',
-        bank_account: '',
-        documents: '',
-        purchase_timeline: '',
-      },
-      testLead.phone,
-      'Otro Cliente +15559876543 SUV.',
-    );
-
-    expect(copyTestLead(testLead.id, 'dealer-fredericksburg', 'dealer-stafford')).toEqual({ ok: true });
-  });
 
   it('permite repetir la eliminación de una cola ya vacía sin cruzar dealers', () => {
     expect(deleteTestLead(testLead.id, 'dealer-stafford')).toEqual({ ok: false, reason: 'wrong_dealer' });

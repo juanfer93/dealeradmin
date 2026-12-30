@@ -61,7 +61,7 @@ type LeadDealerRow = {
 export class WebhookService {
   constructor(
     @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
-    @Optional() @Inject(GeoroutingService) private readonly georoutingService?: GeoroutingService,
+    @Optional() @Inject(GeoroutingService) _georoutingService?: GeoroutingService,
   ) {}
 
   async acceptLead(payload: unknown, rawBody?: string): Promise<WebhookResponse> {
@@ -89,6 +89,7 @@ export class WebhookService {
 
     try {
       await configureWebhookTransactionSafety(queryRunner);
+      await queryRunner.query(`SELECT pg_advisory_xact_lock(hashtext('dealer-contact:' || COALESCE(resolve_lead_owner($1)::text,$1)))`,[payload.ghl_location_id]);
       const payloadHash = createHash('sha256').update(rawBody).digest('hex');
       const isMessengerChannel = /(?:^|[^a-z])(?:messenger|facebook|instagram)(?:$|[^a-z])/i.test(payload.lead.channel ?? '');
       const isWhatsAppChannel = /(?:^|[^a-z])whats?app(?:$|[^a-z])/i.test(payload.lead.channel ?? '');
@@ -220,7 +221,6 @@ export class WebhookService {
       // the dealer group from free-form payload text: copied workflows can
       // carry a stale dealer_name and must not turn an Offlease lead into an
       // Easterns lead.
-      const isEasternsPayload = dealers[0].routing_config?.group === 'Easterns';
       let canonicalPhone: string;
       try {
         canonicalPhone = normalizePhone(payload.lead.phone);
@@ -285,7 +285,9 @@ export class WebhookService {
                SELECT 1
                FROM lead_dealers scoped_ld
                WHERE scoped_ld.lead_id = leads.id
+                 AND scoped_ld.dealer_id = $5::uuid
                  AND COALESCE(scoped_ld.assigned_dealer_id, scoped_ld.dealer_id) = $5::uuid
+                 AND leads.owner_dealer_id = $5::uuid
              )
            )
             OR (ghl_contact_id = $3 AND ghl_location_id = $4)
@@ -346,14 +348,9 @@ export class WebhookService {
         documents: normalized.documents || currentLeadDealer?.documents || '',
       });
       const isAlreadySent = currentLeadDealer?.status === 'sent';
-      const routing = isEasternsPayload
-        ? await this.georoutingService?.resolveDealer(payload.lead, queryRunner, dealers[0].id, payload.ghl_location_id)
-        : { dealerId: dealers[0].id, reason: 'Source dealer from GHL location' };
-      if (!routing) throw new ServiceUnavailableException('Georouting service is not available');
+      const routing = { dealerId: dealers[0].id, reason: 'Source dealer from GHL location' };
       const preservesAssignment = Boolean(currentLeadDealer?.routing_override || isAlreadySent);
-      const targetDealerId = preservesAssignment
-        ? currentLeadDealer?.assigned_dealer_id || routing.dealerId
-        : routing.dealerId;
+      const targetDealerId = dealers[0].id;
       const targetStatus = currentLeadDealer?.status || 'pending';
       const targetRoutingStatus = preservesAssignment ? currentLeadDealer?.routing_status || 'resolved' : 'resolved';
       const targetRoutingOverride = currentLeadDealer?.routing_override ?? false;
@@ -375,9 +372,7 @@ export class WebhookService {
            purchase_timeline = COALESCE(NULLIF(EXCLUDED.purchase_timeline, ''), lead_dealers.purchase_timeline),
            documents = COALESCE(NULLIF(EXCLUDED.documents, ''), lead_dealers.documents),
            easterns_zone = COALESCE(NULLIF(EXCLUDED.easterns_zone, ''), lead_dealers.easterns_zone),
-           assigned_dealer_id = CASE
-             WHEN lead_dealers.status = 'sent' OR lead_dealers.routing_override = true
-             THEN lead_dealers.assigned_dealer_id ELSE EXCLUDED.assigned_dealer_id END,
+           assigned_dealer_id = EXCLUDED.assigned_dealer_id,
            routing_override = CASE WHEN lead_dealers.status = 'sent' THEN lead_dealers.routing_override ELSE EXCLUDED.routing_override END,
            routing_reason = CASE
              WHEN lead_dealers.status = 'sent' OR lead_dealers.routing_override = true

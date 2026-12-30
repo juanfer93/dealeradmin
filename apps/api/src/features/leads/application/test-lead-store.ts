@@ -267,52 +267,6 @@ export function deleteTestLead(leadId: string, dealerId: string): TestDeleteLead
   return { ok: true, deletedLead: false, deletedRelationship: true };
 }
 
-export function reassignTestLead(leadId: string, currentDealerId: string, targetDealerId: string): boolean {
-  const lead = [testLead, smartMergeTestLead, easternsTestLead, ...manualTestLeads].find((item) => item.id === leadId);
-  const currentDealer = getTestDealer(currentDealerId);
-  const targetDealer = getTestDealer(targetDealerId);
-  if (!lead || lead.status !== 'pending' || lead.dealerId !== currentDealerId || !currentDealer?.manualAssignment || !targetDealer || targetDealer.manualAssignment || currentDealerId === targetDealerId) {
-    return false;
-  }
-  currentDealer.pendingCount = Math.max(0, currentDealer.pendingCount - 1);
-  targetDealer.pendingCount += 1;
-  lead.dealerId = targetDealer.id;
-  lead.dealerName = targetDealer.name;
-  lead.manualAssignment = false;
-  return true;
-}
-
-export type TestCopyLeadResult = { ok: true } | { ok: false; reason: 'not_found' | 'duplicate' };
-
-export function copyTestLead(leadId: string, sourceDealerId: string, targetDealerId: string): TestCopyLeadResult {
-  const source = [testLead, smartMergeTestLead, easternsTestLead, ...manualTestLeads].find(
-    (item) => item.id === leadId && !isTestLeadDeleted(item.id) && item.dealerId === sourceDealerId,
-  );
-  const targetDealer = getTestDealer(targetDealerId);
-  if (!source || !targetDealer || sourceDealerId === targetDealer.id) return { ok: false, reason: 'not_found' };
-
-  const duplicate = [testLead, smartMergeTestLead, easternsTestLead, ...manualTestLeads].some(
-    (item) => item.id !== source.id
-      && !isTestLeadDeleted(item.id)
-      && item.dealerId === targetDealer.id
-      && item.name.trim().toLowerCase() === source.name.trim().toLowerCase()
-      && item.phone === source.phone,
-  );
-  if (duplicate) return { ok: false, reason: 'duplicate' };
-
-  const copiedLead: TestLead = {
-    ...source,
-    id: `${source.id}-copy-${targetDealer.id}`,
-    dealerId: targetDealer.id,
-    dealerName: targetDealer.name,
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-  };
-  manualTestLeads.push(copiedLead);
-  targetDealer.pendingCount += 1;
-  return { ok: true };
-}
-
 export function applyTestWebhookLead(payload: LeadWebhookDto): boolean {
   const dealer = testDealers.find(
     (item) => item.ghlLocationId === payload.ghl_location_id

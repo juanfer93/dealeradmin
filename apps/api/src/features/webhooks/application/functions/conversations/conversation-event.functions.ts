@@ -5,7 +5,7 @@ import { mergeMemory } from '../../../../leads/domain/collector-normalizer/quali
 import { findQueuedConversationDuplicate } from '../../../../leads/domain/lead-duplicate';
 import { normalizeGhlAttachments } from '../../../domain/ghl-attachment-normalizer';
 import { ConversationQueueService, type QueuedPauseDispatch } from './conversation-queue.service';
-import { ConversationQualificationFunctions } from './conversation-qualification.functions';
+import { ConversationQualificationFunctions, type ReturningLead } from './conversation-qualification.functions';
 import { hasCompleteHandoffDetails, nextWaitingWindowAttemptAt } from './waiting-window-cadence';
 import { GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_INTERVAL_MS, PARTIAL_RECOVERY_MAX_ATTEMPTS } from './conversation-webhook.config';
 import {
@@ -26,6 +26,8 @@ import {
 } from './conversation-webhook.helpers';
 import type {
   ConversationMessageRow,
+  DealerRow,
+  LocationSnapshot,
   ConversationSnapshot,
   ConversationWebhookResponse,
   PersistedWebhookEvent,
@@ -90,7 +92,11 @@ export class ConversationEventFunctions {
         return { accepted: true, eventId: event.event_id, conversationId: event.ghl_conversation_id, source, status: 'duplicate_ignored' };
       }
 
-      const sourceDealer = this.sourceConfig[source].splitByLanguage || this.sourceConfig[source].alternatingGroup
+      // Lock before touching lead rows. Different native threads for the same
+      // dealer must agree on one canonical lead, including concurrent replies.
+      await runner.query(`SELECT pg_advisory_xact_lock(hashtext('dealer-contact:' || COALESCE(resolve_lead_owner($1)::text,$1)))`,[locationId]);
+
+      let sourceDealer = this.sourceConfig[source].splitByLanguage || this.sourceConfig[source].alternatingGroup
         ? undefined
         : await this.qualification.findSourceDealer(runner, locationId, source);
       const displayName = clean(event.contact_name) || 'Lead';
@@ -109,6 +115,9 @@ export class ConversationEventFunctions {
         firstName,
         lastName,
       });
+      if (!sourceDealer && lead.owner_dealer_id) {
+        sourceDealer=await this.qualification.findSourceDealer(runner,locationId,source,undefined,lead.owner_dealer_id);
+      }
       const conversation = await this.qualification.upsertConversation(runner, {
         leadId: lead.id,
         locationId,
@@ -132,11 +141,61 @@ export class ConversationEventFunctions {
         [conversation.id, dedupeKey],
       ) as Array<{ id: string }>)[0]?.id;
       await this.persistAttachments(runner, conversation.id, conversationMessageId, event, source, messageId);
+      const unifyReturningLead = async (returning: ReturningLead, dealer: DealerRow) => {
+        if (!historyMessageIsRetained(event.occurred_at,returning.history_pruned_before)) {
+          await runner.rollbackTransaction();
+          return {accepted:true,eventId:event.event_id,conversationId:conversation.id,source,status:'duplicate_ignored'} as ConversationWebhookResponse;
+        }
+        if (returning.id !== lead.id) {
+          await this.qualification.reassignConversationToLead(runner, conversation.id, lead.id, returning.id);
+        }
+        lead = returning;
+        const name = [returning.first_name,returning.last_name].filter(Boolean).join(' ').trim();
+        const snapshot = {
+          ...conversation.qualification_snapshot,
+          ...returning.remembered_qualification,
+          real_name: name,
+          phone: returning.canonical_phone || safePhone(event.contact_phone) || safePhone(clean(returning.remembered_qualification?.phone)) || '',
+          assigned_dealer_id: dealer.id,
+        } as ConversationSnapshot;
+        const location = returning.remembered_location || conversation.location_snapshot || {};
+        const due = returning.reengagement_due === true;
+        if (!lead.canonical_phone && snapshot.phone) {
+          await runner.query(`UPDATE leads SET canonical_phone=$2,updated_at=CURRENT_TIMESTAMP WHERE id=$1`,[lead.id,snapshot.phone]);
+        }
+        await this.qualification.syncLeadDealer(runner,dealer,lead.id,snapshot,location as LocationSnapshot,source,due);
+        await runner.query(
+          `UPDATE conversations SET status=$2,qualification_snapshot=$3::jsonb,location_snapshot=$4::jsonb,
+             history_pruned_before=GREATEST(history_pruned_before,$5::timestamptz),
+             last_message_at=GREATEST(COALESCE(last_message_at,$6::timestamptz),$6::timestamptz),
+             next_attempt_at=NULL,partial_recovery_enabled=false,updated_at=CURRENT_TIMESTAMP WHERE id=$1`,
+          [conversation.id,!due && returning.previous_status==='sent' ? 'sent' : 'queued',JSON.stringify(snapshot),
+            JSON.stringify(location),returning.history_pruned_before || null,occurredAt],
+        );
+        if (due) queuedPauseEvent = await this.queueService.createQueuedPauseEvent(runner,conversation.status,'queued',{
+          conversationId:conversation.id,ghlConversationId:event.ghl_conversation_id,contactId:event.ghl_contact_id,
+          locationId,leadId:lead.id,source,emittedAt:controlledNow ?? currentLocalNow(),force:true,
+        });
+        await runner.query(`UPDATE webhook_events SET status='processed',processed_at=CURRENT_TIMESTAMP,error_code=NULL WHERE event_id=$1`,[event.event_id]);
+        await runner.commitTransaction();
+        if (queuedPauseEvent) await this.queueService.dispatchQueuedPauseEvent(queuedPauseEvent);
+        return {accepted:true,eventId:event.event_id,conversationId:conversation.id,source,status:'processed'} as ConversationWebhookResponse;
+      };
+      // Reconcile before the sent lock: a new GHL thread is still the same
+      // dealer's person. Qualification stays intact; only a 12h return alerts.
+      const identityPhone = safePhone(event.contact_phone) || safePhone(lead.canonical_phone);
+      if (sourceDealer && identityPhone) {
+        const returning = await this.qualification.findExistingLeadReengagement(
+          runner,identityPhone,sourceDealer.id,conversation.id,conversation.created_at || occurredAt,
+          occurredAt,locationId,[lead.first_name,lead.last_name].filter(Boolean).join(' '),lead.id,
+        );
+        if (returning) return await unifyReturningLead(returning,sourceDealer);
+      }
       // A sent dealer relation locks routing and qualification. Keep the
       // inbound message from re-opening the lead, but still accept an
       // explicitly declared customer name because identity has a higher
       // priority than the native WhatsApp fallback.
-      if (await this.qualification.isLeadSent(runner, lead.id)) {
+      if (await this.qualification.isLeadSent(runner, lead.id, sourceDealer?.id)) {
         const previousSnapshot = conversation.qualification_snapshot ?? {};
         const predictedBotQuestion = clean((previousSnapshot.qualification_progress as { predicted_bot_question?: unknown } | undefined)?.predicted_bot_question);
         const declaredCandidate = isConfiguredWhatsApp(source, event.channel, this.sourceConfig)
@@ -423,41 +482,11 @@ export class ConversationEventFunctions {
           conversation.created_at || occurredAt,
           occurredAt,
           locationId,
+          snapshot.real_name,
+          lead.id,
         )
         : null;
-      if (existingLeadReengagement) {
-        if (existingLeadReengagement.id !== lead.id) {
-          await this.qualification.reassignConversationToLead(runner, conversation.id, lead.id, existingLeadReengagement.id);
-        }
-        lead = existingLeadReengagement;
-        const storedLeadName = [existingLeadReengagement.first_name, existingLeadReengagement.last_name].filter(Boolean).join(' ').trim();
-        if (storedLeadName) snapshot.real_name = storedLeadName;
-        await this.qualification.syncLeadDealer(runner, resolvedDealer, lead.id, snapshot, location, source, true);
-        await runner.query(
-          `UPDATE conversations
-           SET status = 'queued', qualification_snapshot = $2::jsonb, location_snapshot = $3::jsonb,
-               last_message_at = GREATEST(COALESCE(last_message_at, $4::timestamptz), $4::timestamptz),
-               next_attempt_at = NULL,
-               partial_recovery_attempts = 0, partial_recovery_started_at = NULL, partial_recovery_next_attempt_at = NULL, partial_recovery_enabled = false,
-               updated_at = CURRENT_TIMESTAMP
-           WHERE id = $1`,
-          [conversation.id, JSON.stringify(snapshot), JSON.stringify(location), occurredAt],
-        );
-        queuedPauseEvent = await this.queueService.createQueuedPauseEvent(runner, conversation.status, 'queued', {
-          conversationId: conversation.id,
-          ghlConversationId: event.ghl_conversation_id,
-          contactId: event.ghl_contact_id,
-          locationId,
-          leadId: lead.id,
-          source,
-          emittedAt: now,
-          force: true,
-        });
-        await runner.query(`UPDATE webhook_events SET status = 'processed', processed_at = CURRENT_TIMESTAMP, error_code = NULL WHERE event_id = $1`, [event.event_id]);
-        await runner.commitTransaction();
-        if (queuedPauseEvent) await this.queueService.dispatchQueuedPauseEvent(queuedPauseEvent);
-        return { accepted: true, eventId: event.event_id, conversationId: conversation.id, source, status: 'processed' };
-      }
+      if (existingLeadReengagement) return await unifyReturningLead(existingLeadReengagement,resolvedDealer);
       const stalePhone = snapshot.phone ? await this.qualification.findStalePhoneReentry(runner, snapshot.phone, resolvedDealer.id, now) : null;
       if (stalePhone) {
         await runner.query(

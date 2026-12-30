@@ -57,11 +57,13 @@ describe('ConversationQualificationFunctions', () => {
       '2026-10-18T08:17:50.000Z',
       '2026-10-18T08:21:45.000Z',
       'MyxWNKacThim798E8KC6',
+      'Jason Carpenter',
+      'lead-current',
     );
 
     expect(result).toEqual(historicalLead);
     const [sql, params] = runner.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("qualification_snapshot->>'phone' = $1");
+    expect(sql).toContain("qualification_snapshot->>'phone'=$1");
     expect(sql).toContain('dealer_location_aliases');
     expect(sql).toContain('historical_location_alias');
     expect(params).toEqual([
@@ -71,6 +73,8 @@ describe('ConversationQualificationFunctions', () => {
       'conversation-current',
       'MyxWNKacThim798E8KC6',
       '2026-10-18T08:21:45.000Z',
+      'jason carpenter',
+      'lead-current',
     ]);
   });
 
