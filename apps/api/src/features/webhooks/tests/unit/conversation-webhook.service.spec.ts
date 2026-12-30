@@ -318,7 +318,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: '2,000', contact_phone: '+1 (443) 814-4460', contact_name: 'Miguel Aparicio', channel: 'whatsapp' },
@@ -408,7 +408,7 @@ describe('ConversationWebhookService', () => {
       isTransactionActive: true,
       query: vi.fn(async () => { throw new Error('media_reconciliation_db_failure'); }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await expect(service.reconcileMediaConversation('conversation-media-retry')).rejects.toThrow('media_reconciliation_db_failure');
     expect(queryRunner.rollbackTransaction).toHaveBeenCalledOnce();
@@ -471,7 +471,7 @@ describe('ConversationWebhookService', () => {
       }),
     };
     const service = new ConversationWebhookService(
-      { createQueryRunner: () => queryRunner } as never,
+      { createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never,
       { resolveDealer: vi.fn() } as never,
     );
 
@@ -518,7 +518,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'I am looking for an Explorer', contact_phone: '+1 (771) 202-4963', contact_name: 'Alex Rivas', channel: 'whatsapp' },
@@ -544,7 +544,7 @@ describe('ConversationWebhookService', () => {
       }),
     };
     const service = new ConversationWebhookService(
-      { createQueryRunner: () => queryRunner } as never,
+      { createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never,
       { resolveDealer: vi.fn() } as never,
     );
 
@@ -1071,7 +1071,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'I am looking for an SUV.', contact_phone: '+13015550123', channel: 'whatsapp' },
@@ -1106,7 +1106,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'Un SUV', contact_phone: '+1 (443) 814-4460', contact_name: 'Miguel Aparicio', channel: 'messenger' },
@@ -1141,7 +1141,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'Mi número es 443-814-4460 y busco un SUV', contact_phone: '+1 (443) 814-4460', contact_name: 'Miguel Aparicio', channel: 'messenger' },
@@ -1216,7 +1216,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'I need an SUV.', contact_phone: '+13015550123', channel: 'whatsapp' },
@@ -1258,7 +1258,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     const result = await service.acceptCustomerReplied(
       { message_body: 'I am looking for an SUV.', contact_phone: '+13015550123', contact_name: 'Ana Torres', channel: 'whatsapp' },
@@ -1450,7 +1450,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await service.acceptCustomerReplied(
       { message_body: 'Mi nuevo número es 804-309-2531', contact_phone: '+13015550123', channel: 'whatsapp' },
@@ -1567,6 +1567,7 @@ describe('ConversationWebhookService', () => {
         if (sql.includes('pg_advisory_xact_lock')) return [];
         if (sql.includes('FROM lead_deletion_suppressions')) return [];
         if (sql.includes('INSERT INTO webhook_events') && sql.includes('RETURNING')) return [{ event_id: 'evt-retry-failed' }];
+        if (sql.includes('max(history_pruned_before)')) return [];
         throw new Error('simulated downstream latency');
       }),
     };
@@ -1604,7 +1605,7 @@ describe('ConversationWebhookService', () => {
         return [];
       }),
     };
-    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner } as never);
+    const service = new ConversationWebhookService({ createQueryRunner: () => queryRunner, query: vi.fn(async () => []) } as never);
 
     await expect(service.acceptCustomerReplied(
       { message_body: 'Todavía busco un SUV', channel: 'messenger' },

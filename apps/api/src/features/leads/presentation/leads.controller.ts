@@ -237,13 +237,14 @@ export class LeadsController {
     const rows = await this.dataSource.query(
       `SELECT c.id AS "conversationId", c.channel, c.status AS "conversationStatus",
               c.first_message_at AS "firstMessageAt", c.last_message_at AS "lastMessageAt",
+              c.history_pruned_before AS "historyPrunedBefore",
               m.id AS "messageId", m.direction, m.body, m.occurred_at AS "occurredAt",
               m.ghl_message_id AS "ghlMessageId",
               (m.raw_payload ? 'dealeradmin_guard') AS "fromGuard"
        FROM conversations c
        INNER JOIN lead_dealers ld ON ld.lead_id = c.lead_id
          AND COALESCE(ld.assigned_dealer_id, ld.dealer_id) = $2
-       LEFT JOIN conversation_messages m ON m.conversation_id = c.id
+       LEFT JOIN conversation_messages m ON m.conversation_id = c.id AND m.history_redacted_at IS NULL
        WHERE c.lead_id = $1
        ORDER BY c.last_message_at DESC NULLS LAST, c.created_at DESC,
                 m.occurred_at ASC NULLS LAST, m.created_at ASC NULLS LAST`,
@@ -255,6 +256,7 @@ export class LeadsController {
       id: string; channel: string; status: string; firstMessageAt: string | null;
       lastMessageAt: string | null;
       messages: TranscriptMessage[];
+      historyPrunedBefore: string | null;
       latestConversationAt: number;
     }>();
     for (const row of rows) {
@@ -268,9 +270,11 @@ export class LeadsController {
           status: String(row.conversationStatus ?? 'unknown'),
           firstMessageAt: row.firstMessageAt ? String(row.firstMessageAt) : null,
           lastMessageAt: rowLastMessageAt, messages: [], latestConversationAt: rowLastMessageTime,
+          historyPrunedBefore: row.historyPrunedBefore ? String(row.historyPrunedBefore) : null,
         };
         conversations.set(channel, conversation);
       } else {
+        if (row.historyPrunedBefore && (!conversation.historyPrunedBefore || new Date(String(row.historyPrunedBefore)).getTime()>new Date(conversation.historyPrunedBefore).getTime())) conversation.historyPrunedBefore=String(row.historyPrunedBefore);
         const rowFirstMessageAt = row.firstMessageAt ? String(row.firstMessageAt) : null;
         const currentFirstMessageTime = parseConversationTime(conversation.firstMessageAt) ?? Number.POSITIVE_INFINITY;
         const rowFirstMessageTime = parseConversationTime(rowFirstMessageAt) ?? Number.POSITIVE_INFINITY;
@@ -312,6 +316,7 @@ export class LeadsController {
       return {
         id: conversation.id, channel: conversation.channel, status: conversation.status,
         firstMessageAt: conversation.firstMessageAt, lastMessageAt: conversation.lastMessageAt, messages,
+        ...(conversation.historyPrunedBefore ? { historyPrunedBefore: conversation.historyPrunedBefore } : {}),
       };
     });
     return { conversations: result };

@@ -17,6 +17,7 @@ import { logout as logoutRequest } from '../../infrastructure/auth/auth-api';
 import { copyLead, deleteLead as deleteLeadRequest, deleteLeads, markLeadSent } from '../../infrastructure/operator/operator-api';
 import { useOperatorQueue } from '../../application/operator/use-operator-queue';
 import { ConversationViewerModal } from './ConversationViewerModal';
+import { HistoryRetentionNotice } from './HistoryRetentionNotice';
 import { formatDownPaymentLabel, isCashDownPaymentLabel, visibleDownPayment } from '../../domain/leads/down-payment-visibility';
 
 function clean(value: string | null | undefined) { return value?.trim() ?? ''; }
@@ -408,6 +409,7 @@ export default function OperatorDashboard() {
     </select>
   </label>;
   return <main className="operator-shell min-h-screen bg-[var(--page)]">
+    {!isPortfolioMode&&<HistoryRetentionNotice language={language} />}
     <header className="flex h-16 items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-3 sm:px-5"><div className="flex items-center gap-3"><Logo size={32} /><span className="text-[15px] font-semibold tracking-[-0.02em]">dealerADMIN</span></div><div className="flex items-center gap-3 text-xs sm:gap-5"><Link href="/app/reports" className="min-h-11 inline-flex items-center text-[var(--text-muted)] hover:text-[var(--text)]">{t.app.reports}</Link><span className="hidden items-center gap-2 font-medium text-[var(--brand)] sm:flex"><span className="h-2 w-2 rounded-full bg-[var(--brand)]" />{t.app.webhook}</span><LanguageSwitch /><button type="button" onClick={logout} className="min-h-11 text-[var(--text-muted)] hover:text-[var(--text)]">{t.app.logout}</button></div></header>
     <div className="border-b border-[var(--border)] bg-[var(--surface)] px-3 py-3 sm:px-5">
       <div className="mx-auto flex max-w-[1400px] items-center gap-3" aria-live="polite" aria-label={language === 'es' ? 'Dealer activo' : 'Active dealer'}>

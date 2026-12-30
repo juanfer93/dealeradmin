@@ -1,0 +1,13 @@
+[Unit]
+Description=Run weekly DealerAdmin retention on Friday noon Colombia time and recover pending work hourly
+
+[Timer]
+OnCalendar=hourly
+OnCalendar=Fri *-*-* 12:00:00 America/Bogota
+AccuracySec=1min
+RandomizedDelaySec=0
+Persistent=true
+Unit=dealeradmin-history-retention.service
+
+[Install]
+WantedBy=timers.target

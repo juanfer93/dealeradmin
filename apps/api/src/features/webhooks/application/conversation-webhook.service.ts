@@ -33,6 +33,9 @@ import type { CollectorLanguage } from '../../leads/domain/collector-normalizer'
 export * from './functions/conversations/conversation-webhook.config';
 export type * from './functions/conversations/conversation-webhook.types';
 
+import { historyMessageIsRetained, readHistoryBoundary, readRedactedMessageIds } from './conversation-history-retention';
+import { RETENTION_GHL_CLIENT, resolveRetainedWebhookTimestamp, type RetainedMessageClient } from './retained-webhook-timestamp';
+
 @Injectable()
 export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(ConversationWebhookService.name);
@@ -52,6 +55,7 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     @Optional() @Inject(GeoroutingService) georoutingService?: GeoroutingService,
     @Optional() @Inject(QUEUED_PAUSE_NOTIFIER) queuedPauseNotifier?: QueuedPauseNotifier,
     @Optional() private readonly processingAudit?: WebhookProcessingAuditService,
+    @Optional() @Inject(RETENTION_GHL_CLIENT) private readonly retentionGhlClient?: RetainedMessageClient,
   ) {
     this.queueService = new ConversationQueueService(dataSource, queuedPauseNotifier, GHL_SOURCE_CONFIG);
     this.qualification = new ConversationQualificationFunctions(georoutingService, GHL_SOURCE_CONFIG);
@@ -158,7 +162,7 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
     if (event.contact_phone && !safePhone(event.contact_phone)) throw new InvalidPhoneNumber(event.contact_phone);
     const contactId = event.ghl_contact_id;
     const raw = rawBody || JSON.stringify(input);
-    const eventId = event.event_id || `ghl:${source}:${hash(raw)}`;
+    let eventId = event.event_id || `ghl:${source}:${hash(raw)}`;
     if (source === 'fredericksburg-2' && inputIndicatesWhatsApp(input, event.channel)) {
       return {
         accepted: true,
@@ -178,6 +182,20 @@ export class ConversationWebhookService implements OnModuleInit, OnModuleDestroy
       };
     }
     if (!contactId) throw new UnprocessableEntityException('El webhook requiere el Contact ID nativo de GHL');
+    if (this.dataSource) {
+      const boundary=await readHistoryBoundary(this.dataSource,event.ghl_location_id||sourceConfig.locationId,contactId,event.channel);
+      if (boundary) {
+        const retired=await readRedactedMessageIds(this.dataSource,event.ghl_location_id||sourceConfig.locationId,contactId,event.channel,[event.ghl_message_id||eventId]);
+        if (retired.size || (event.occurred_at && !historyMessageIsRetained(event.occurred_at,boundary))) return {accepted:true,eventId,conversationId:event.ghl_conversation_id||`contact:${contactId}:${event.channel}`,source,status:'duplicate_ignored'};
+        if (!event.occurred_at) {
+          event=await recoverGhlAttachmentCapture(event,source,sourceConfig.locationId,headers.testNow);
+          const verified=await resolveRetainedWebhookTimestamp(event,source,sourceConfig.locationId,boundary,this.retentionGhlClient);
+          if (!verified) return {accepted:true,eventId,conversationId:event.ghl_conversation_id||`contact:${contactId}:${event.channel}`,source,status:'duplicate_ignored'};
+          event=verified;
+          if (!event.event_id) eventId=`ghl:${source}:native:${event.ghl_message_id}`;
+        }
+      }
+    }
     event = await recoverGhlAttachmentCapture(event, source, sourceConfig.locationId, headers.testNow);
     const message = String(event.message_body ?? '').trim();
     if (!message && (!event.message_attachments || event.message_attachments.length === 0)) {

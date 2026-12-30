@@ -1,0 +1,15 @@
+[Unit]
+Description=Clean old DealerAdmin conversation content and successful logs on the weekly schedule
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/home/opc/dealeradmin
+TimeoutStartSec=40min
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+ExecStart=/usr/bin/sudo -n /usr/bin/docker compose --env-file /home/opc/dealeradmin/.env.oci -f /home/opc/dealeradmin/docker-compose.oci.yml exec -T api timeout --signal=TERM --kill-after=30s 35m pnpm --filter api run:history-retention

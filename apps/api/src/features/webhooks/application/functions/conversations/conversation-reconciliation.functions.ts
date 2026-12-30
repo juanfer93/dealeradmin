@@ -11,6 +11,7 @@ import { ACTIVE_RECONCILIATION_BATCH_SIZE, GHL_SOURCE_CONFIG, PARTIAL_RECOVERY_I
 import { addProcessedImageEvidence, asRecord, clean, declaredNameFromInboundTranscript, extractNativeProfileName, extractNativeWhatsappPhone, hasInboundStatedName, inputIndicatesWhatsApp, isActionCarsSpanishNameFlow, isAttachmentEvidenceMessage, isConfiguredWhatsApp, nativeMessageChannel, safePhone, splitName } from './conversation-webhook.helpers';
 import type { ConversationMessageRow, ConversationSnapshot, LocationSnapshot, MediaReconciliationResponse, SourceConfigMap, SourceKey } from './conversation-webhook.types';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
+import { readHistoryBoundary } from '../../conversation-history-retention';
 import { isEmptyMarker } from '../../../../leads/domain/collector-normalizer/text-cleaner';
 import { queuedSiblingExclusionSql } from './queued-sibling.sql';
 import { extractDeclaredMessengerName, learnInvalidMessengerNames, learnInvalidWhatsAppNames, loadInvalidRealNames } from './whatsapp-invalid-name-memory';
@@ -137,6 +138,11 @@ export class ConversationReconciliationFunctions {
       }
       const source = configured[0] as SourceKey;
       const current = row.qualification_snapshot ?? {} as ConversationSnapshot;
+      const historyBoundary = await readHistoryBoundary(runner, row.ghl_location_id, row.ghl_contact_id, row.channel);
+      // A repair cannot reconstruct fields from a deliberately incomplete
+      // transcript. Retention turns repairs into additive memory updates.
+      const replayFromScratch = targeted && !historyBoundary;
+      if (historyBoundary) additiveOnly = true;
       const manualOverrides = current.manual_overrides ?? {};
       const assignedDealerId = clean(current.assigned_dealer_id);
       // GHL can create more than one native conversation for the same contact
@@ -159,6 +165,7 @@ export class ConversationReconciliationFunctions {
           AND ca.media_kind = 'image'
           AND ca.extracted_text IS NOT NULL
          WHERE sibling.ghl_location_id = $1
+           AND cm.history_redacted_at IS NULL
            AND sibling.ghl_contact_id = $2
            AND sibling.channel = $3
            ${siblingDealerPredicate}
@@ -241,27 +248,27 @@ export class ConversationReconciliationFunctions {
       // A Messenger transcript often contains no phone because GHL already
       // provides it on the lead. Never erase that persisted phone during an
       // active reconciliation just because the latest messages omit it.
-      const effectivePhone = manualOverrides.phone ? safePhone(current.phone) || existingPhone || '' : candidatePhone || existingPhone || '';
+      const effectivePhone = manualOverrides.phone || additiveOnly ? safePhone(current.phone) || existingPhone || candidatePhone || '' : candidatePhone || existingPhone || '';
       const normalized = normalizeCollectorInput({
         source,
         channel,
         message: transcript,
         chat_history_log: transcript,
         phone: effectivePhone,
-        // A targeted repair is an explicit transcript replay. Do not feed the
+        // A targeted repair with complete history is an explicit transcript replay. Do not feed the
         // contaminated name/down-payment fields back into the normalizer or
         // they can win over the newer evidence in the conversation.
-        real_name: targeted ? '' : clean(current.real_name),
+        real_name: replayFromScratch ? '' : clean(current.real_name),
         contact_name: isSocialProfileChannel ? profileName : contactName,
         profile: { name: isSocialProfileChannel ? profileName : profileCandidate },
         invalid_real_names: invalidRealNames,
-        vehicle_type: targeted ? '' : clean(current.vehicle_type),
-        down_payment: targeted ? '' : clean(current.down_payment),
-        purchase_timeline: targeted ? '' : clean(current.purchase_timeline),
-        documents: targeted ? '' : clean(current.documents),
-        identification: targeted ? '' : clean(current.identification),
-        bank_account: targeted ? '' : clean(current.bank_account),
-        qualification_memory: targeted ? '' : clean(current.qualification_memory),
+        vehicle_type: replayFromScratch ? '' : clean(current.vehicle_type),
+        down_payment: replayFromScratch ? '' : clean(current.down_payment),
+        purchase_timeline: replayFromScratch ? '' : clean(current.purchase_timeline),
+        documents: replayFromScratch ? '' : clean(current.documents),
+        identification: replayFromScratch ? '' : clean(current.identification),
+        bank_account: replayFromScratch ? '' : clean(current.bank_account),
+        qualification_memory: replayFromScratch ? '' : clean(current.qualification_memory),
         customer_location: clean(current.customer_location),
         previous_predicted_bot_question: clean(current.qualification_progress?.predicted_bot_question),
       });
@@ -299,7 +306,7 @@ export class ConversationReconciliationFunctions {
         ? transcriptDeclaredRealName || (isStaffordWhatsAppVehicleLabel(inferredTranscriptName, source, channel) ? '' : inferredTranscriptName) || authoritativeCurrentRealName || clean(normalized.real_name) || contactRealName
         : isSocialProfileChannel
         ? clean(normalized.form_context?.full_name) || messengerDeclaredName || normalizedSocialProfileName || clean(normalized.real_name) || contactRealName
-        : targeted
+        : replayFromScratch
         ? actionCarsSpanishNameFlow
           ? clean(normalized.real_name) || normalizedSocialProfileName || contactRealName
           : source === 'carhub' || source === 'alpha'
@@ -310,17 +317,17 @@ export class ConversationReconciliationFunctions {
           : source === 'carhub' || source === 'alpha'
             ? clean(normalized.real_name) || normalizedSocialProfileName || preserveOrNormalize(currentRealName, normalized.real_name) || contactRealName
           : normalizedSocialProfileName || preserveOrNormalize(currentRealName, normalized.real_name) || contactRealName;
-      const realName = manualOverrides.real_name ? clean(current.real_name) : normalizedRealName;
+      const realName = manualOverrides.real_name || (historyBoundary && clean(current.real_name)) ? clean(current.real_name) : normalizedRealName;
       if (nativeWhatsapp) {
         await learnInvalidWhatsAppNames(runner, transcript, invalidRealNames, realName);
       } else if (isSocialProfileChannel) {
         await learnInvalidMessengerNames(runner, messengerNameMemoryTranscript, invalidRealNames, realName);
       }
-      const invalidatedOwnedVehicle = normalized.vehicle_owned_without_purchase_intent
+      const invalidatedOwnedVehicle = !historyBoundary && normalized.vehicle_owned_without_purchase_intent
         && (!clean(normalized.vehicle_type) || isAdvisorHandoffVehicle(normalized.vehicle_type));
       const normalizedVehicle = clean(normalized.vehicle_type);
       const currentVehicle = clean(current.vehicle_type);
-      const preserveCurrentVehicle = targeted
+      const preserveCurrentVehicle = replayFromScratch
         && Boolean(currentVehicle)
         && !isAdvisorHandoffVehicle(currentVehicle)
         && (!normalizedVehicle || isAdvisorHandoffVehicle(normalizedVehicle))
@@ -329,33 +336,33 @@ export class ConversationReconciliationFunctions {
         ? currentVehicle
         : invalidatedOwnedVehicle
         ? ''
-        : targeted
+        : replayFromScratch
           ? preserveCurrentVehicle ? currentVehicle : normalizedVehicle
           : preserveOrNormalize(current.vehicle_type, normalized.vehicle_type);
       const vehicleIntent = normalized.vehicle_intent || current.vehicle_intent || '';
       const advisorHandoffRequested = Boolean(normalized.advisor_handoff_requested || current.advisor_handoff_requested);
       const vehicleYear = invalidatedOwnedVehicle
         ? null
-        : targeted
+        : replayFromScratch
         ? normalized.vehicle_year
         : additiveOnly && typeof current.vehicle_year === 'number'
         ? current.vehicle_year
         : normalized.vehicle_year ?? (typeof current.vehicle_year === 'number' ? current.vehicle_year : null);
-      const downPayment = normalizeDownPayment(manualOverrides.down_payment ? current.down_payment : targeted ? normalized.down_payment : preserveOrNormalize(current.down_payment, normalized.down_payment));
-      const targetedOrExisting = (field: 'purchase_timeline' | 'documents' | 'identification' | 'bank_account', existing: unknown, incoming: unknown): string => {
+      const downPayment = normalizeDownPayment(manualOverrides.down_payment ? current.down_payment : replayFromScratch ? normalized.down_payment : preserveOrNormalize(current.down_payment, normalized.down_payment));
+      const replayFromScratchOrExisting = (field: 'purchase_timeline' | 'documents' | 'identification' | 'bank_account', existing: unknown, incoming: unknown): string => {
         const incomingValue = clean(incoming);
         if (manualOverrides[field]) return clean(existing);
-        return targeted ? incomingValue || clean(existing) : preserveOrNormalize(existing, incomingValue);
+        return replayFromScratch ? incomingValue || clean(existing) : preserveOrNormalize(existing, incomingValue);
       };
-      const purchaseTimeline = targetedOrExisting('purchase_timeline', current.purchase_timeline, normalized.purchase_timeline);
-      const documents = targetedOrExisting('documents', current.documents, normalized.documents);
-      const identification = targetedOrExisting('identification', current.identification, normalized.identification);
-      const bankAccount = targetedOrExisting('bank_account', current.bank_account, normalized.bank_account);
+      const purchaseTimeline = replayFromScratchOrExisting('purchase_timeline', current.purchase_timeline, normalized.purchase_timeline);
+      const documents = replayFromScratchOrExisting('documents', current.documents, normalized.documents);
+      const identification = replayFromScratchOrExisting('identification', current.identification, normalized.identification);
+      const bankAccount = replayFromScratchOrExisting('bank_account', current.bank_account, normalized.bank_account);
       const qualificationMemoryBase = invalidatedOwnedVehicle
         ? clean(normalized.qualification_memory)
         : preserveCurrentVehicle
         ? mergeMemory(normalized.qualification_memory, { vehicle })
-        : targeted
+        : replayFromScratch
         ? clean(normalized.qualification_memory) || clean(current.qualification_memory)
         : preserveOrNormalize(current.qualification_memory, normalized.qualification_memory);
       const manualMemoryValues: Record<string, string> = {};
@@ -372,7 +379,7 @@ export class ConversationReconciliationFunctions {
       const qualificationMemory = isSocialProfileChannel
         ? mergeMemory(effectiveQualificationMemory, { real_name: realName })
         : effectiveQualificationMemory;
-      const previousFinancing = targeted
+      const previousFinancing = replayFromScratch
         ? normalized.previous_financing === 'yes' || normalized.previous_financing === 'no'
           ? normalized.previous_financing
           : current.previous_financing === 'yes' || current.previous_financing === 'no' ? current.previous_financing : ''
@@ -425,7 +432,7 @@ export class ConversationReconciliationFunctions {
           ? current.previous_financing
           : previousFinancing,
         purchase_timeline: purchaseTimeline,
-        whatsapp_name_stated: whatsappChannel ? hasInboundStatedName(messages, realName) : undefined,
+        whatsapp_name_stated: whatsappChannel ? Boolean(historyBoundary && current.whatsapp_name_stated) || hasInboundStatedName(messages, realName) : undefined,
         documents,
         identification,
         bank_account: bankAccount,

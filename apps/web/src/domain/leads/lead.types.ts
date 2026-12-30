@@ -47,4 +47,5 @@ export type ConversationMessage = { id: string; direction: string; body: string;
 export type LeadConversation = {
   id: string; channel: string; status: string; firstMessageAt: string | null;
   lastMessageAt: string | null; messages: ConversationMessage[];
+  historyPrunedBefore?: string | null;
 };

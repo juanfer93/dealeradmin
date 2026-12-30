@@ -31,6 +31,7 @@ export type ConversationRow = {
   partial_recovery_next_attempt_at?: string | null;
   isExisting?: boolean;
   hasPreviousMessage?: boolean;
+  history_pruned_before?: string | Date | null;
 };
 export type ConversationMessageRow = {
   body: string;

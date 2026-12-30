@@ -294,7 +294,7 @@ export class ConversationQualificationFunctions {
       `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
               next_attempt_at, waiting_window_attempts, waiting_window_started_at,
               created_at, first_message_at,
-              last_message_at,
+              last_message_at, history_pruned_before,
               partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at,
               EXISTS (
                 SELECT 1
@@ -313,7 +313,7 @@ export class ConversationQualificationFunctions {
       const siblingRows = await runner.query(
         `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
                 next_attempt_at, waiting_window_attempts, waiting_window_started_at,
-                created_at, first_message_at, last_message_at,
+                created_at, first_message_at, last_message_at, history_pruned_before,
                 partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at
          FROM conversations
          WHERE ghl_location_id = $1
@@ -358,7 +358,28 @@ export class ConversationQualificationFunctions {
                  partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at`,
       [input.leadId, input.locationId, input.contactId, input.conversationId, input.channel, input.occurredAt],
     ) as ConversationRow[];
-    if (inserted[0]) return { ...inserted[0], isExisting: false };
+    if (inserted[0]) {
+      // A rotated native ID must inherit the saved facts rather than try to
+      // rebuild them from history that retention intentionally removed.
+      const remembered = await runner.query(
+        `SELECT qualification_snapshot, location_snapshot, history_pruned_before
+         FROM conversations WHERE ghl_location_id = $1 AND ghl_contact_id = $2 AND channel = $3
+           AND history_pruned_before IS NOT NULL
+           AND ($4::text IS NULL OR qualification_snapshot->>'assigned_dealer_id' = $4)
+         ORDER BY last_message_at DESC, created_at DESC LIMIT 1`,
+        [input.locationId, input.contactId, input.channel, input.dealerId ?? null],
+      ) as ConversationRow[];
+      if (remembered[0]) {
+        await runner.query(
+          `UPDATE conversations SET qualification_snapshot = $2::jsonb, location_snapshot = $3::jsonb,
+             history_pruned_before = $4::timestamptz WHERE id = $1`,
+          [inserted[0].id, JSON.stringify(remembered[0].qualification_snapshot), JSON.stringify(remembered[0].location_snapshot), remembered[0].history_pruned_before],
+        );
+        return { ...inserted[0], qualification_snapshot: remembered[0].qualification_snapshot,
+          location_snapshot: remembered[0].location_snapshot, history_pruned_before: remembered[0].history_pruned_before, isExisting: false };
+      }
+      return { ...inserted[0], isExisting: false };
+    }
 
     // Another webhook won the same identity race. Read its committed row and
     // continue through the existing-conversation path without duplicating it.
@@ -366,7 +387,7 @@ export class ConversationQualificationFunctions {
       `SELECT id, status, ghl_conversation_id, qualification_snapshot, location_snapshot, ready_at,
               next_attempt_at, waiting_window_attempts, waiting_window_started_at,
               created_at, first_message_at,
-              last_message_at,
+              last_message_at, history_pruned_before,
               partial_recovery_attempts, partial_recovery_started_at, partial_recovery_next_attempt_at,
               EXISTS (
                 SELECT 1
@@ -402,7 +423,8 @@ export class ConversationQualificationFunctions {
     );
     await runner.query(
       `UPDATE conversations canonical
-       SET last_message_at = GREATEST(
+       SET history_pruned_before = GREATEST(canonical.history_pruned_before, duplicate.history_pruned_before),
+           last_message_at = GREATEST(
              COALESCE(canonical.last_message_at, duplicate.last_message_at),
              COALESCE(duplicate.last_message_at, canonical.last_message_at)
            ),

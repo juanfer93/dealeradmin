@@ -10,6 +10,7 @@ import { RoutingModule } from './features/routing/presentation/routing.module';
 import { ReportsModule } from './features/reports/presentation/reports.module';
 import { TestFixturesModule } from './features/test-fixtures/presentation/test-fixtures.module';
 import { DeploymentModule } from './features/deployment/deployment.module';
+import { MaintenanceModule } from './features/maintenance/maintenance.module';
 import { InitialSchema1710000000000 } from './database/migrations/1710000000000-InitialSchema';
 import { AddLeadFinancialDetails1710000001000 } from './database/migrations/1710000001000-AddLeadFinancialDetails';
 import { Day5EasternsRouting1710000002000 } from './database/migrations/1710000002000-Day5EasternsRouting';
@@ -71,6 +72,9 @@ import { PauseEasternsAndRetireAction1710000062000 } from './database/migrations
 import { AlphaMotorsportsDealer1710000054000 } from './database/migrations/1710000054000-AlphaMotorsportsDealer';
 import { POSTGRES_EXTRA } from './database/postgres-connection-options';
 import { ArlingtonWoodbridgeVentasDealer1710000063000 } from './database/migrations/1710000063000-ArlingtonWoodbridgeVentasDealer';
+import { ConversationHistoryRetention1710000064000 } from './database/migrations/1710000064000-ConversationHistoryRetention';
+import { HistoryRetentionSchedule1710000065000 } from './database/migrations/1710000065000-HistoryRetentionSchedule';
+import { HistoryRetentionNotifications1710000066000 } from './database/migrations/1710000066000-HistoryRetentionNotifications';
 
 const databaseModule = TypeOrmModule.forRootAsync({
       useFactory: () => {
@@ -142,6 +146,9 @@ const databaseModule = TypeOrmModule.forRootAsync({
             InvalidWhatsAppProfileNames1710000061000,
             PauseEasternsAndRetireAction1710000062000,
             ArlingtonWoodbridgeVentasDealer1710000063000,
+            ConversationHistoryRetention1710000064000,
+            HistoryRetentionSchedule1710000065000,
+            HistoryRetentionNotifications1710000066000,
           ],
           migrationsRun: true,
           ssl: env.DATABASE_URL.includes('sslmode=require') ? { rejectUnauthorized: false } : undefined,
@@ -161,6 +168,7 @@ const requestThrottleLimit = process.env.NODE_ENV === 'test' ? 1000 : 100;
     LeadsModule,
     RoutingModule,
     ReportsModule,
+    MaintenanceModule,
     ...(process.env.NODE_ENV === 'test' ? [TestFixturesModule] : []),
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

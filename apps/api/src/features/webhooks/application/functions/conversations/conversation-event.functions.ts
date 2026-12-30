@@ -33,6 +33,7 @@ import type {
   SourceKey,
 } from './conversation-webhook.types';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
+import { historyMessageIsRetained, readHistoryBoundary, readRedactedMessageIds } from '../../conversation-history-retention';
 import { acquireLeadSuppressionLock, isLeadDeletionSuppressed } from '../../../../leads/application/lead-deletion';
 import { extractDeclaredMessengerName, learnInvalidMessengerNames, learnInvalidWhatsAppNames, loadInvalidRealNames } from './whatsapp-invalid-name-memory';
 
@@ -59,6 +60,12 @@ export class ConversationEventFunctions {
       const occurredAt = parseOccurredAt(event.occurred_at);
       const suppressionPhone = safePhone(event.contact_phone);
       await acquireLeadSuppressionLock(runner, locationId, event.ghl_contact_id);
+      const historyBoundary = await readHistoryBoundary(runner, locationId, event.ghl_contact_id, event.channel);
+      const redactedIds = historyBoundary ? await readRedactedMessageIds(runner,locationId,event.ghl_contact_id,event.channel,[event.ghl_message_id || event.event_id]) : new Set<string>();
+      if (!historyMessageIsRetained(event.occurred_at, historyBoundary) || redactedIds.size>0) {
+        await runner.commitTransaction();
+        return { accepted: true, eventId: event.event_id, conversationId: event.ghl_conversation_id, source, status: 'duplicate_ignored' };
+      }
       const insertedEvents = await runner.query(
         `INSERT INTO webhook_events (event_id, event_type, ghl_location_id, status, payload_hash, raw_transcript, capture_contract, capture_schema_version, received_at)
          VALUES ($1, $2, $3, 'pending', $4, $5, '{}'::jsonb, 'dealeradmin.conversation.v1', CURRENT_TIMESTAMP)
@@ -178,7 +185,7 @@ export class ConversationEventFunctions {
           AND ca.processing_status = 'done'
           AND ca.media_kind = 'image'
           AND ca.extracted_text IS NOT NULL
-         WHERE cm.conversation_id = $1
+         WHERE cm.conversation_id = $1 AND cm.history_redacted_at IS NULL
          ORDER BY cm.occurred_at ASC, cm.created_at ASC`,
         [conversation.id],
       ) as ConversationMessageRow[];

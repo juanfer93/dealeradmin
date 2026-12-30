@@ -59,6 +59,9 @@ import { EnableArlingtonWhatsApp1710000058000 } from './migrations/1710000058000
 import { DeploymentRegistry1710000059000 } from './migrations/1710000059000-DeploymentRegistry';
 import { PauseEasternsAndRetireAction1710000062000 } from './migrations/1710000062000-PauseEasternsAndRetireAction';
 import { POSTGRES_EXTRA } from './postgres-connection-options';
+import { ConversationHistoryRetention1710000064000 } from './migrations/1710000064000-ConversationHistoryRetention';
+import { HistoryRetentionSchedule1710000065000 } from './migrations/1710000065000-HistoryRetentionSchedule';
+import { HistoryRetentionNotifications1710000066000 } from './migrations/1710000066000-HistoryRetentionNotifications';
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -131,6 +134,9 @@ export const AppDataSource = new DataSource({
     DeploymentRegistry1710000059000,
     PauseEasternsAndRetireAction1710000062000,
     ArlingtonWoodbridgeVentasDealer1710000063000,
+    ConversationHistoryRetention1710000064000,
+    HistoryRetentionSchedule1710000065000,
+    HistoryRetentionNotifications1710000066000,
   ],
   migrationsTableName: 'migrations',
   synchronize: false,

@@ -12,6 +12,15 @@ const lead = {
 describe('ConversationViewerModal', () => {
   afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+  it('explains the retention cut while preserving the contact identity in an empty conversation', async () => {
+    vi.spyOn(globalThis,'fetch').mockResolvedValue(new Response(JSON.stringify({conversations:[{
+      id:'retained',channel:'whatsapp',status:'sent',firstMessageAt:null,lastMessageAt:'2026-11-01T10:02:00Z',historyPrunedBefore:'2026-11-30T00:00:00Z',messages:[],
+    }]}),{status:200,headers:{'Content-Type':'application/json'}}));
+    render(<ConversationViewerModal lead={lead} language="es" close={()=>undefined} />);
+    expect(await screen.findByRole('status')).toHaveTextContent('Se conservan la ficha del contacto y sus documentos.');
+    expect(screen.getByText('Ana Lopez')).toBeInTheDocument();
+  });
+
   it('renders a queued WhatsApp conversation with incoming and outgoing messages', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ conversations: [{
       id: 'conversation-1', channel: 'whatsapp', status: 'queued', firstMessageAt: null, lastMessageAt: '2026-11-01T10:02:00Z',

@@ -22,6 +22,7 @@ import type {
   PersistResult,
 } from './ghl-guard.types';
 import { configureWebhookTransactionSafety } from '../../transaction-safety';
+import { compactGuardResponse, historyMessageIsRetained, readHistoryBoundary, readRedactedMessageIds } from '../../conversation-history-retention';
 
 const SAFE_LOG_UPDATE_ATTEMPTS = 3;
 const SAFE_LOG_UPDATE_DELAY_MS = 250;
@@ -138,6 +139,11 @@ export class GhlGuardPersistenceFunctions {
         return { skipped: true, inserted: 0, repaired: 0 };
       }
 
+      const channel=(await runner.query('SELECT channel FROM conversations WHERE id = $1', [row.id]))[0]?.channel || 'unknown';
+      const historyBoundary = await readHistoryBoundary(runner, row.ghl_location_id, row.ghl_contact_id,channel);
+      const retiredIds=historyBoundary ? await readRedactedMessageIds(runner,row.ghl_location_id,row.ghl_contact_id,channel,messages.map(messageId).filter((id):id is string=>Boolean(id))) : new Set<string>();
+      messages = messages.filter((message) => historyMessageIsRetained(message.dateAdded, historyBoundary) && !retiredIds.has(messageId(message)||''));
+
       let inserted = 0;
       let repaired = 0;
       for (const message of messages) {
@@ -201,6 +207,7 @@ export class GhlGuardPersistenceFunctions {
                occurred_at = COALESCE(occurred_at, $5::timestamptz),
                raw_payload = CASE WHEN raw_payload = '{}'::jsonb THEN $6::jsonb ELSE raw_payload END
            WHERE conversation_id = $1 AND dedupe_key = $2
+             AND history_redacted_at IS NULL
              AND (btrim(body) = '' OR direction = 'unknown' OR raw_payload = '{}'::jsonb)
            RETURNING id`,
           [row.id, id, body, direction, occurredAt, rawPayload],
@@ -497,7 +504,7 @@ export class GhlGuardPersistenceFunctions {
         explicitDuration ?? derivedDuration,
         details.fetchedMessages ?? null, details.insertedMessages ?? null, details.repairedMessages ?? null,
         details.reconciled === true ? true : null, details.httpStatus ?? null, details.requestPath ?? null,
-        details.errorCode ?? null, details.responsePayload === undefined ? null : JSON.stringify(details.responsePayload), JSON.stringify(metadata), status,
+        details.errorCode ?? null, details.responsePayload === undefined ? null : JSON.stringify(compactGuardResponse(details.responsePayload)), JSON.stringify(metadata), status,
         ghlGuardRetryDelayMs(), ghlGuardStaleLogMs(),
         details.leadMetadata === undefined || details.leadMetadata === null ? null : JSON.stringify(details.leadMetadata),
         details.completedFields === undefined || details.completedFields === null ? null : JSON.stringify(details.completedFields),

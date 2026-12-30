@@ -25,6 +25,7 @@ if [[ "$deployed" == "$target" ]]; then
   fi
 fi
 
+sudo -n install -d -o root -g root -m 0700 /var/lib/dealeradmin/history-retention
 sudo -n env DEALERADMIN_GIT_SHA="$target" docker compose --env-file .env.oci -f docker-compose.oci.yml up -d --build
 status=000
 for attempt in $(seq 1 24); do
@@ -46,9 +47,12 @@ sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-monthly-re
 sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-monthly-report.timer" /etc/systemd/system/dealeradmin-monthly-report.timer
 sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-conversation-watchdog.service" /etc/systemd/system/dealeradmin-conversation-watchdog.service
 sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-conversation-watchdog.timer" /etc/systemd/system/dealeradmin-conversation-watchdog.timer
+sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-history-retention.service" /etc/systemd/system/dealeradmin-history-retention.service
+sudo -n install -o root -g root -m 0644 "$repo/deploy/oci/dealeradmin-history-retention.timer" /etc/systemd/system/dealeradmin-history-retention.timer
 sudo -n systemctl daemon-reload
 sudo -n systemctl enable --now dealeradmin-monthly-report.timer
 sudo -n systemctl enable --now dealeradmin-conversation-watchdog.timer
+sudo -n systemctl enable --now dealeradmin-history-retention.timer
 printf '%s\n' "$target" > "$state_file.tmp"
 mv "$state_file.tmp" "$state_file"
 printf 'Deployed main at %s\n' "$target"

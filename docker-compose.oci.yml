@@ -11,6 +11,9 @@ services:
       PORT: "3001"
       DEALERADMIN_DEPLOYMENT_TARGET: oci
       DEALERADMIN_GIT_SHA: ${DEALERADMIN_GIT_SHA:-}
+      HISTORY_RETENTION_BACKUP_DIR: /var/lib/dealeradmin/history-retention
+    volumes:
+      - /var/lib/dealeradmin/history-retention:/var/lib/dealeradmin/history-retention
     expose:
       - "3001"
     restart: unless-stopped

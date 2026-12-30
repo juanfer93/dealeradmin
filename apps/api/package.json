@@ -5,6 +5,8 @@
   "scripts": {
     "build": "nest build",
     "migrate": "tsx scripts/migrate.ts",
+    "prune:conversation-history": "tsx scripts/prune-conversation-history.ts",
+    "run:history-retention": "tsx scripts/run-history-retention.ts",
     "run:monthly-report": "tsx scripts/run-monthly-report.ts",
     "simulate:monthly-report": "tsx scripts/simulate-monthly-report.ts",
     "seed:locations": "tsx scripts/seed-locations.ts",
