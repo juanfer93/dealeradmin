@@ -62,6 +62,20 @@ describe('formatQualificationLabels', () => {
 });
 
 describe('operator qualification message normalization', () => {
+  it.each([
+    ['en', 'Quiere hablar con un asesor', 'Wants to talk with a salesperson'],
+    ['es', 'Wants to talk with a salesperson', 'Quiere hablar con un asesor'],
+  ] as const)('localizes a saved advisor summary in %s for display and copy', (qualificationLanguage, stale, expected) => {
+    const lead = {
+      id: 'advisor', dealerId: 'd', dealerName: 'Dealer', name: 'Alex', phone: '+15550001111',
+      vehicleType: 'Quiere hablar con un asesor', downPayment: null, identification: null,
+      bankAccount: null, documents: null, purchaseTimeline: null, status: 'pending' as const,
+      qualificationLanguage, messageText: `Alex +15550001111 ${stale}.`, createdAt: '2026-12-31T14:00:00Z',
+    };
+    expect(formatLeadMessage(lead)).toBe(`Alex +15550001111 ${expected}.`);
+    expect(formatLeadCopy(lead)).toBe(`Alex +15550001111 ${expected}.`);
+  });
+
   it('keeps a Spanish cash lead in Spanish for its label and copied message', () => {
     const lead = {
       id: 'cash-es', dealerId: 'd', dealerName: 'Dealer', name: 'Ana', phone: '+15550001111',

@@ -1,7 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { buildWhatsAppMessage } from '../../domain/message-builder';
+import { buildManualLeadMessage } from '../../domain/manual-message-builder';
 
 describe('qualification message normalization', () => {
+  it.each([
+    ['en', 'Wants to talk with a salesperson'],
+    ['es', 'Quiere hablar con un asesor'],
+  ] as const)('localizes the advisor handoff in the conversation language %s', (language, expected) => {
+    expect(buildWhatsAppMessage('Alex', '+15550001111', {
+      language, vehicle_type: 'Quiere hablar con un asesor',
+    })).toBe(`Alex +15550001111 ${expected}.`);
+  });
+
+  it('localizes a manual handoff summary inferred from English qualification', () => {
+    const message = buildManualLeadMessage('Alex', '+15550001111', {
+      vehicle_type: 'Quiere hablar con un asesor', purchase_timeline: 'today',
+    });
+    expect(message).toContain('Wants to talk with a salesperson');
+    expect(message).not.toContain('Quiere hablar con un asesor');
+  });
   it('does not infer English from a cash label or a buyer name', () => {
     expect(buildWhatsAppMessage('Ana', '+15550001111', {
       real_name: 'Cash Buyer', vehicle_type: 'SUV', down_payment: 'Pagara en cash / de contado',

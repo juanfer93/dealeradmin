@@ -15,6 +15,7 @@ export type MessageLeadData = {
 };
 
 import { formatCashDownPayment, isCashDownPayment, isNoDownPayment, visibleDownPayment } from './down-payment';
+import { formatVehicleTypeLabel } from './advisor-handoff';
 
 export const LOOKING_OPTIONS_LABEL = 'Quiere ver opciones';
 
@@ -142,7 +143,7 @@ export function normalizePurchaseTimeline(value: string | null | undefined): str
 
 export function buildWhatsAppMessage(name: string, phone: string, data: MessageLeadData): string {
   const language = detectMessageLanguage(data);
-  const vehicle = clean(data.vehicle_type) ?? '';
+  const vehicle = formatVehicleTypeLabel(data.vehicle_type, language);
   if (data.vehicle_intent === 'sell') {
     const saleCopy = language === 'es'
       ? `Quiere vender su vehículo${vehicle ? ` ${vehicle}` : ''}`
