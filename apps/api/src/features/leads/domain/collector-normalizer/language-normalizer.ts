@@ -1,5 +1,5 @@
 import type { CollectorLanguage } from './types';
-import { clean } from './text-cleaner';
+import { clean, stripNonConversationMetadata } from './text-cleaner';
 
 const ENGLISH_LANGUAGE_SIGNALS = [
   /\b(?:i|i'm|im|my|want|wants|need|looking|have|this|next|today|where|what|can|with|and|the|yes|yeah|yep|do|does|when|how|english|please)\b/gi,
@@ -17,8 +17,18 @@ function languageScore(source: string, signals: RegExp[]): number {
 
 /** Detect the language of a conversation without treating a vehicle label as language evidence. */
 export function detectLeadLanguage(value: string | null | undefined): CollectorLanguage {
-  const source = clean(value).toLocaleLowerCase();
+  const transcript = stripNonConversationMetadata(value).split(/\n+/)
+    .filter((line) => !/^\s*(?:\[image interpretation\]|image description:)/i.test(line)).join('\n');
+  const source = clean(transcript).toLocaleLowerCase();
   if (!source) return 'es';
+  // Recent substantive buyer messages can change the conversation language.
+  // Short acknowledgements, names, numbers and cash/de contado alone cannot.
+  const lines = transcript.split(/\n+/).map(clean).filter(Boolean);
+  for (const line of lines.reverse()) {
+    const english = languageScore(line, ENGLISH_LANGUAGE_SIGNALS);
+    const spanish = languageScore(line, SPANISH_LANGUAGE_SIGNALS);
+    if (Math.abs(english - spanish) >= 2) return english > spanish ? 'en' : 'es';
+  }
   const englishScore = languageScore(source, ENGLISH_LANGUAGE_SIGNALS);
   const spanishScore = languageScore(source, SPANISH_LANGUAGE_SIGNALS);
   return englishScore > spanishScore ? 'en' : 'es';

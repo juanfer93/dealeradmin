@@ -109,7 +109,9 @@ export function formatPurchaseTimeline(value: string | null | undefined, languag
 
 export function detectMessageLanguage(data: MessageLeadData): 'es' | 'en' {
   if (data.language === 'es' || data.language === 'en') return data.language;
-  const text = Object.values(data).filter(Boolean).join(' ').toLowerCase();
+  const text = [data.down_payment, data.identification, data.bank_account, data.documents, data.purchase_timeline]
+    .filter(Boolean).join(' ').toLowerCase()
+    .replace(/\b(?:pagara en cash\s*\/\s*de contado|pay in cash|paid in full|cash|de contado|contado|efectivo)\b/gi, '');
   const explicitLanguage = [
     { phrase: /\bquiere\s+comprar\b/i, language: 'es' as const },
     { phrase: /\bwants?\s+to\s+buy\b/i, language: 'en' as const },
@@ -125,10 +127,8 @@ export function detectMessageLanguage(data: MessageLeadData): 'es' | 'en' {
   if (/\b(?:today|this|next|week|month|as soon as possible|asap|now)\b/i.test(timeline)) return 'en';
   if (/\b(?:hoy|esta|este|pr[oó]xima?|siguiente|semana|mes|lo m[aá]s pronto|lo antes posible|ahora)\b/i.test(timeline)) return 'es';
 
-  const englishSignals = [' and ', 'wants', 'buy', 'week', 'proof', 'income', 'truck', 'cash', 'bank account', 'today', 'month', 'next', 'exploring'];
-  const spanishSignals = ['quiere', 'comprar', 'semana', 'prueba', 'ingreso', 'camioneta', 'cuenta', 'documento', 'hoy', 'mes', 'este', 'esta'];
-  const englishScore = englishSignals.filter((signal) => text.includes(signal)).length;
-  const spanishScore = spanishSignals.filter((signal) => text.includes(signal)).length;
+  const englishScore = text.match(/\b(?:and|wants?|buy|week|proof|income|bank account|today|month|next|exploring)\b/gi)?.length ?? 0;
+  const spanishScore = text.match(/\b(?:quiere|comprar|semana|prueba|ingresos?|cuenta|documentos?|hoy|mes|este|esta)\b/gi)?.length ?? 0;
   return englishScore > spanishScore ? 'en' : 'es';
 }
 

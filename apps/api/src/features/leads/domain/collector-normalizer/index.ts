@@ -29,7 +29,6 @@ export type { LeadFormContext } from './form-normalizer';
 
 export function normalizeCollectorInput(input: CollectorInput): CollectorOutput {
   const message = clean(input.message);
-  const history = clean(input.chat_history_log);
   const memory = input.qualification_memory?.trim() ?? EMPTY;
   const rawMessage = String(input.message ?? '').replace(/\r\n?/g, '\n').trim();
   const rawHistory = String(input.chat_history_log ?? '').replace(/\r\n?/g, '\n').trim();
@@ -40,7 +39,7 @@ export function normalizeCollectorInput(input: CollectorInput): CollectorOutput 
   // During webhook capture, vehicle_transcript contains only inbound messages.
   // Prefer it for language detection so dealer prompts do not outweigh the
   // customer's language in mixed-language conversations.
-  const languageText = clean(input.vehicle_transcript) || [history, message].filter(Boolean).join('\n');
+  const languageText = input.vehicle_transcript?.trim() || [rawHistory, rawMessage].filter(Boolean).join('\n');
   const language = languageText ? detectLeadLanguage(languageText) : 'en';
   const policy = collectorFlowPolicy(input);
   const customerLocation = extractCustomerLocation(input, languageText);

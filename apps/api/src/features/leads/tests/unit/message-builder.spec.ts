@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { buildWhatsAppMessage } from '../../domain/message-builder';
 
 describe('qualification message normalization', () => {
+  it('does not infer English from a cash label or a buyer name', () => {
+    expect(buildWhatsAppMessage('Ana', '+15550001111', {
+      real_name: 'Cash Buyer', vehicle_type: 'SUV', down_payment: 'Pagara en cash / de contado',
+    })).toContain('Pagara en cash / de contado');
+  });
   it('adds the Spanish no-real-name note after the purchase timeline', () => {
     const message = buildWhatsAppMessage('(Lead sin nombre)', '+15550001111', {
       vehicle_type: 'SUV',

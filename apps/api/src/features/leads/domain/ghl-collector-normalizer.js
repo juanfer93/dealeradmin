@@ -1160,10 +1160,18 @@ const qualificationSource = rawMemory && customPresent ? 'both' : rawMemory ? 'q
 // dealer. Down payment, timing, documents, and bank-account evidence remain
 // visible but non-blocking for every dealer.
 // Prefer a phone written in the inbound conversation, then a native GHL phone.
-const languageText = conversationalEvidence(message, history);
-const englishSignals = (languageText.match(/\b(?:i|i'm|im|my|want|wants|need|looking|have|yes|yeah|yep|what|when|where|how|this|next|today|week|month|do|does)\b/gi) || []).length;
-const spanishSignals = (languageText.match(/\b(?:yo|mi|quiero|necesito|busco|tengo|sí|si|qué|cuando|donde|este|esta|hoy|semana|mes|tienes)\b/gi) || []).length;
-const language = message || history ? (englishSignals > spanishSignals ? 'en' : 'es') : 'en';
+const languageText = stripNonConversationMetadata(inputData.vehicle_transcript || [rawHistory, rawMessage].filter(Boolean).join('\n').split(/\n+/).map((line) => conversationalEvidence(line)).filter(Boolean).join('\n'))
+  .split(/\n+/).filter((line) => !/^\s*(?:\[image interpretation\]|image description:)/i.test(line)).join('\n');
+const languageScores = (text) => [
+  (text.match(/\b(?:i|i'm|im|my|want|wants|need|looking|have|this|next|today|where|what|can|with|and|the|yes|yeah|yep|do|does|when|how|english|please)\b/gi) || []).length
+    + (text.match(/\b(?:proof of income|bank account|driver(?:'s)? license|this month|next month|more information|requirements?)\b/gi) || []).length,
+  (text.match(/\b(?:yo|mi|quiero|quiere|necesito|busco|tengo|este|esta|hoy|donde|qué|que|con|y|el|la|los|las)\b/gi) || []).length
+    + (text.match(/\b(?:prueba de ingresos|cuenta bancaria|licencia de conducir|este mes|pr[oó]ximo mes|más información|requisitos?)\b/gi) || []).length,
+];
+// A substantive recent buyer message can change the language; cash alone cannot.
+const recentLanguageScores = languageText.split(/\n+/).reverse().map(languageScores).find(([english, spanish]) => Math.abs(english - spanish) >= 2);
+const [englishSignals, spanishSignals] = recentLanguageScores || languageScores(languageText);
+const language = languageText ? (englishSignals > spanishSignals ? 'en' : 'es') : 'en';
 const englishCalendarMonth = Object.entries(timelineMonths).some(([key, [english]]) => rawTimeline === key && new RegExp(`\\b${english}\\b`, 'i').test(`${message}; ${history}`));
 const timelineValue = englishCalendarMonth ? rawTimeline : language === 'es'
   ? ({ today: 'hoy', 'this week': 'esta semana', 'this month': 'este mes', 'next week': 'próxima semana', 'next month': 'próximo mes', 'within 30 days': 'en 30 días', 'exploring options': 'explorando opciones', january: 'enero', february: 'febrero', march: 'marzo', april: 'abril', may: 'mayo', june: 'junio', july: 'julio', august: 'agosto', september: 'septiembre', october: 'octubre', november: 'noviembre', december: 'diciembre' }[rawTimeline] || rawTimeline)

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ADVISOR_HANDOFF_VEHICLE, detectLeadLanguage, extractRecentMessagePhone, hasMinimumRoutingQualification, isAdvisorHandoffVehicle, isQualificationComplete, isValidRealName, normalizeCollectorInput as normalizeCollectorInputWithCatalog, normalizeRealName as normalizeRealNameWithCatalog } from '../../domain/collector-normalizer';
 import { isInvalidRealName, profileDisplayNameFromInput } from '../../domain/collector-normalizer';
+import { buildWhatsAppMessage } from '../../domain/message-builder';
 
 const nameCatalogMigration = readFileSync(resolve(__dirname, '../../../../database/migrations/1710000055000-InvalidRealNames.ts'), 'utf8');
 const applicationPromptNameMigration = readFileSync(resolve(__dirname, '../../../../database/migrations/1710000056000-InvalidApplicationPromptAsName.ts'), 'utf8');
@@ -887,6 +888,18 @@ describe('normalizeCollectorInput', () => {
 
   it('recognizes a clearly English qualification conversation instead of defaulting to Spanish', () => {
     expect(detectLeadLanguage('I need more information. What documents do you need? I have proof of income.')).toBe('en');
+  });
+
+  it.each([
+    ['I want a car. I have a bank account and proof of income. What do I need?', 'Quiero una camioneta\nTengo cuenta bancaria\nVoy a pagar en cash', 'es'],
+    ['Quiero una camioneta. Tengo cuenta bancaria y prueba de ingresos. Quiero comprar hoy.', 'I want a truck\nI have a bank account\nCash', 'en'],
+  ] as const)('uses the recent buyer language after a conversation changes language', (history, recent, language) => {
+    const transcript = `${history}\n${recent}`;
+    const result = normalizeCollectorInput({ message: recent.split('\n').at(-1), vehicle_transcript: transcript, chat_history_log: transcript, down_payment: 'cash' });
+    expect(result.qualification_progress.language).toBe(language);
+    expect(result.down_payment).toBe('Pagara en cash / de contado');
+    expect(buildWhatsAppMessage('Buyer', '+15550001111', { ...result, language: result.qualification_progress.language }))
+      .toContain(language === 'es' ? 'Pagara en cash / de contado' : 'Pay in cash');
   });
 
   it('routes an explicit English language request to the English dealer', () => {

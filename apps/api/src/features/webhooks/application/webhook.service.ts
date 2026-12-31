@@ -62,7 +62,10 @@ export class WebhookService {
   constructor(
     @Optional() @InjectDataSource() private readonly dataSource?: DataSource,
     @Optional() @Inject(GeoroutingService) _georoutingService?: GeoroutingService,
-  ) {}
+  ) {
+    // Preserve the constructor contract for existing callers after dealer routing moved.
+    void _georoutingService;
+  }
 
   async acceptLead(payload: unknown, rawBody?: string): Promise<WebhookResponse> {
     const lead = LeadWebhookSchema.safeParse(payload);

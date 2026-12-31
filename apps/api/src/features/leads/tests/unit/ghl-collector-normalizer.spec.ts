@@ -13,6 +13,15 @@ const sourceModules = [
 const execute = (inputData: Record<string, unknown>) => new Function('inputData', body)(inputData) as Record<string, any>;
 
 describe('HighLevel collector custom-code normalizer', () => {
+  it.each([
+    ['I want a car. I have proof of income. What do I need?', 'Quiero una camioneta\nTengo cuenta bancaria\nVoy a pagar en cash', 'es'],
+    ['Quiero una camioneta. Tengo cuenta bancaria y prueba de ingresos.', 'I want a truck\nI have a bank account\nCash', 'en'],
+  ])('follows a buyer language change when normalizing cash in Custom Code', (history, recent, language) => {
+    const transcript = `${history}\n${recent}`;
+    const result = execute({ message: recent.split('\n').at(-1), chat_history_log: transcript, vehicle_transcript: transcript, down_payment: 'cash' });
+    expect(result.qualification_progress).toMatchObject({ language });
+    expect(result.down_payment).toBe('Pagara en cash / de contado');
+  });
   it('keeps a small RV as the requested vehicle in Custom Code', () => {
     const result = execute({
       source: 'small-rv',
@@ -2087,7 +2096,7 @@ describe('HighLevel collector custom-code normalizer', () => {
       phone: '+18049701204',
       vehicle_type: 'Honda Civic',
       down_payment: '2000',
-      purchase_timeline: 'este mes',
+      purchase_timeline: 'this month',
       identification: 'yes',
       has_income_proof: 'yes',
       qualification_complete: true,
@@ -2744,7 +2753,7 @@ describe('HighLevel collector custom-code normalizer', () => {
       chat_history_log: transcript,
     })).toMatchObject({
       vehicle_type: 'sedan or SUV',
-      purchase_timeline: 'hoy',
+      purchase_timeline: 'today',
       down_payment: '2000',
       down_payment_amount: 2000,
     });
