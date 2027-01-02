@@ -109,7 +109,9 @@ export class SmtpReportMailer implements ReportMailer {
         '',
       ].join('\r\n').replace(/^\./gm, '..');
       socket.write(`${payload}\r\n.\r\n`);
-      await readResponse(socket);
+      const deliveryResponse = await readResponse(socket);
+      const deliveryLine = deliveryResponse.split('\r\n').find((line) => /^\d{3} /.test(line)) ?? '';
+      if (!/^250 /.test(deliveryLine)) throw responseError(deliveryResponse);
       const messageId = `<${randomUUID()}@dealeradmin>`;
       try {
         await command(socket, 'QUIT');

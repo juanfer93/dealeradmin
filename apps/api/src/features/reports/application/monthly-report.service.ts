@@ -24,6 +24,11 @@ export type MonthlyReportRunResult = {
   dealerCount?: number;
 };
 
+type MonthlyReportDeliveryOutcome = {
+  result: MonthlyReportRunResult;
+  archiveRequired: boolean;
+};
+
 export class MonthlyReportDeliveryError extends Error {
   readonly code = 'SMTP_DELIVERY_FAILED';
 
@@ -133,14 +138,15 @@ export class MonthlyReportService {
 
     const subject = `Reporte leads (${period.label})`;
     const fileName = `Reporte leads (${period.label}).xlsx`;
-    let result: MonthlyReportRunResult;
+    let outcome: MonthlyReportDeliveryOutcome;
     try {
-      result = await this.sendAndRecord(period, config, subject, fileName, force);
+      outcome = await this.sendAndRecord(period, config, subject, fileName, force);
     } catch (error) {
       console.error('[Monthly Report Error]:', sanitizeMonthlyReportError(error));
       throw new MonthlyReportDeliveryError();
     }
-    if (result.status === 'skipped_duplicate' || result.status === 'skipped_dry_run') return result;
+    const { result, archiveRequired } = outcome;
+    if (!archiveRequired) return result;
     try {
       await this.archiveReportedSentLeads(period);
     } catch (error) {
@@ -156,8 +162,8 @@ export class MonthlyReportService {
     subject: string,
     fileName: string,
     force: boolean,
-  ): Promise<MonthlyReportRunResult> {
-    const execute = async (manager: EntityManager): Promise<MonthlyReportRunResult> => {
+  ): Promise<MonthlyReportDeliveryOutcome> {
+    const execute = async (manager: EntityManager): Promise<MonthlyReportDeliveryOutcome> => {
       await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`monthly-report:${period.periodKey}`]);
       const existing = await manager.query(
         `SELECT status FROM monthly_report_deliveries WHERE period_key = $1 LIMIT 1`,
@@ -166,12 +172,20 @@ export class MonthlyReportService {
       const existingStatus = existing[0]?.status;
       const retryableStatuses = new Set(['failed', 'skipped_disabled', 'skipped_dry_run']);
       if (!force && existingStatus && !retryableStatuses.has(existingStatus)) {
-        return { periodKey: period.periodKey, status: 'skipped_duplicate' };
+        // A committed delivery can still need its archive if that separate step failed.
+        // Processing/unknown deliveries must never reset the queue or resend mail.
+        return {
+          result: { periodKey: period.periodKey, status: 'skipped_duplicate' },
+          archiveRequired: existingStatus === 'sent' && !config.dryRun,
+        };
       }
 
       const report = await this.exportReportService!.generateMonthlyReport(period.start, period.end, fileName);
       if (config.dryRun) {
-        return { periodKey: period.periodKey, status: 'skipped_dry_run', rowCount: report.rowCount, dealerCount: report.dealerCounts.length };
+        return {
+          result: { periodKey: period.periodKey, status: 'skipped_dry_run', rowCount: report.rowCount, dealerCount: report.dealerCounts.length },
+          archiveRequired: false,
+        };
       }
 
       const body = [
@@ -213,7 +227,10 @@ export class MonthlyReportService {
           report.rowCount, report.dealerCounts.length, fileName, attachmentSha256, sent.messageId ?? null,
         ],
       );
-      return { periodKey: period.periodKey, status: 'sent', rowCount: report.rowCount, dealerCount: report.dealerCounts.length };
+      return {
+        result: { periodKey: period.periodKey, status: 'sent', rowCount: report.rowCount, dealerCount: report.dealerCounts.length },
+        archiveRequired: true,
+      };
     };
 
     if (typeof this.dataSource!.transaction === 'function') return this.dataSource!.transaction(execute);

@@ -110,13 +110,14 @@ describe('monthly lead reports', () => {
     expect(mailer.send).not.toHaveBeenCalled();
   });
 
-  it('returns duplicate for an existing processing or sent period and allows one failed retry', async () => {
+  it('reconciles a sent period without resending and allows one failed delivery retry', async () => {
     vi.stubEnv('MONTHLY_REPORTS_ENABLED', 'true');
     vi.stubEnv('MONTHLY_REPORTS_SMTP_PASSWORD', 'unit-test-placeholder');
     const exportService = { generateMonthlyReport: vi.fn().mockResolvedValue({ buffer: Buffer.from('xlsx'), rowCount: 0, sheetCount: 1, dealerCounts: [] }) };
     const mailer = { send: vi.fn().mockResolvedValue({ messageId: 'provider-2' }) };
     const query = vi.fn()
       .mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: 'sent' }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]).mockResolvedValueOnce([{ status: 'failed' }])
       .mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     const service = new MonthlyReportService({ query } as unknown as DataSource, exportService as never, mailer);
@@ -124,6 +125,42 @@ describe('monthly lead reports', () => {
     await expect(service.run(new Date('2026-10-01T17:00:00.000Z'))).resolves.toMatchObject({ status: 'skipped_duplicate' });
     await expect(service.run(new Date('2026-10-01T17:00:00.000Z'))).resolves.toMatchObject({ status: 'sent', rowCount: 0 });
     expect(mailer.send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['processing', 'unknown'])('does not archive or resend an unconfirmed %s delivery', async (status) => {
+    vi.stubEnv('MONTHLY_REPORTS_ENABLED', 'true');
+    vi.stubEnv('MONTHLY_REPORTS_SMTP_PASSWORD', 'unit-test-placeholder');
+    const query = vi.fn(async (sql: string) => sql.includes('SELECT status') ? [{ status }] : []);
+    const exportService = { generateMonthlyReport: vi.fn() };
+    const mailer = { send: vi.fn() };
+    const service = new MonthlyReportService({ query } as unknown as DataSource, exportService as never, mailer);
+
+    await expect(service.run(new Date('2027-01-02T18:00:00Z'))).resolves.toMatchObject({ status: 'skipped_duplicate' });
+    expect(query.mock.calls.some(([sql]) => sql.includes('UPDATE lead_dealers'))).toBe(false);
+    expect(exportService.generateMonthlyReport).not.toHaveBeenCalled();
+    expect(mailer.send).not.toHaveBeenCalled();
+  });
+
+  it.each([undefined, 'sent'])('does not archive in dry-run mode with existing status %s', async (status) => {
+    vi.stubEnv('MONTHLY_REPORTS_ENABLED', 'true');
+    vi.stubEnv('MONTHLY_REPORTS_DRY_RUN', 'true');
+    vi.stubEnv('MONTHLY_REPORTS_SMTP_PASSWORD', 'unit-test-placeholder');
+    const query = vi.fn(async (sql: string) => sql.includes('SELECT status') && status ? [{ status }] : []);
+    const exportService = { generateMonthlyReport: vi.fn().mockResolvedValue({ buffer: Buffer.from('xlsx'), rowCount: 0, dealerCounts: [] }) };
+    const mailer = { send: vi.fn() };
+    const service = new MonthlyReportService({ query } as unknown as DataSource, exportService as never, mailer);
+
+    await service.run(new Date('2027-01-02T18:00:00Z'));
+    expect(query.mock.calls.some(([sql]) => sql.includes('UPDATE lead_dealers'))).toBe(false);
+    expect(mailer.send).not.toHaveBeenCalled();
+  });
+
+  it('uses the December-to-January noon boundaries across the year change', () => {
+    const period = monthlyReportPeriod(new Date('2027-01-02T18:00:00Z'));
+    expect(period).toMatchObject({ periodKey: '2027-01', label: 'Diciembre 2026' });
+    expect(period.start.toISOString()).toBe('2026-12-01T17:00:00.000Z');
+    expect(period.end.toISOString()).toBe('2027-01-01T17:00:00.000Z');
+    expect(nextMonthlyReportRunAt(period.end).toISOString()).toBe('2027-02-01T17:00:00.000Z');
   });
 
   it('does not register a delivery when SMTP fails', async () => {
@@ -141,6 +178,7 @@ describe('monthly lead reports', () => {
 
     await expect(service.run(new Date('2026-10-01T17:00:00.000Z'))).rejects.toMatchObject({ code: 'SMTP_DELIVERY_FAILED' });
     expect(query.mock.calls.some(([sql]) => String(sql).includes('INSERT INTO monthly_report_deliveries'))).toBe(false);
+    expect(query.mock.calls.some(([sql]) => String(sql).includes('UPDATE lead_dealers'))).toBe(false);
     expect(log).toHaveBeenCalledWith('[Monthly Report Error]:', 'SMTP Connection Timeout');
     log.mockRestore();
   });

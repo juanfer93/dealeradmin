@@ -6,7 +6,9 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=opc
+User=root
 WorkingDirectory=/home/opc/dealeradmin
 TimeoutStartSec=15min
-ExecStart=/usr/bin/sudo -n /usr/bin/docker compose --env-file /home/opc/dealeradmin/.env.oci -f /home/opc/dealeradmin/docker-compose.oci.yml exec -T api pnpm --filter api run:monthly-report
+Restart=on-failure
+RestartSec=15min
+ExecStart=/usr/bin/docker compose --env-file /home/opc/dealeradmin/.env.oci -f /home/opc/dealeradmin/docker-compose.oci.yml exec -T api pnpm --filter api run:monthly-report

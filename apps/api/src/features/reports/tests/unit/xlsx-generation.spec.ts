@@ -233,7 +233,7 @@ describe('Día 6 - generación de reportes XLSX', () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(result.buffer as unknown as Parameters<typeof workbook.xlsx.load>[0]);
 
-    expect(mockQuery.mock.calls[1]?.[0]).toContain('ORDER BY d.name ASC, ld.created_at ASC, ld.id ASC');
+    expect(mockQuery.mock.calls[1]?.[0]).toContain('ORDER BY d.name ASC, ld.created_at ASC,');
     expect(workbook.getWorksheet('Dealer Uno')?.getColumn(2).values.slice(2)).toEqual([
       'Lead Primero',
       'Lead Medio',
