@@ -8,6 +8,7 @@
     "typecheck": "pnpm -r exec tsc --noEmit",
     "lint": "pnpm -r exec eslint .",
     "test:unit": "pnpm build && vitest run",
+    "test:reports:postgres": "node scripts/run-monthly-report-postgres-tests.mjs",
     "test:e2e": "cross-env API_URL=http://127.0.0.1:3010 pnpm build && playwright test",
     "seed:locations": "pnpm --filter api seed:locations",
     "verify:ghl-tokens": "node scripts/verify-ghl-private-tokens.mjs --strict"

@@ -1,0 +1,54 @@
+name: Monthly report regression
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monthly-report-regression-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  monthly-report-postgres:
+    # Keep this check name stable: main requires it before accepting changes.
+    name: Monthly report PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: monthly_qa
+          POSTGRES_PASSWORD: monthly_local_only
+          POSTGRES_DB: monthly_report_qa
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U monthly_qa -d monthly_report_qa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NODE_ENV: test
+      MONTHLY_REPORT_TEST_DATABASE_URL: postgresql://monthly_qa:monthly_local_only@127.0.0.1:5432/monthly_report_qa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build shared packages
+        run: |
+          pnpm --filter @dealeradmin/config build
+          pnpm --filter @dealeradmin/contracts build
+      - name: Run monthly report regressions against PostgreSQL
+        run: pnpm test:reports:postgres

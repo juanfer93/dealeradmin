@@ -34,6 +34,16 @@ pnpm exec vitest run apps/api/src/features/reports/tests/integration/monthly-rep
 
 La prueba crea y elimina únicamente su esquema temporal. Rechaza hosts que no sean localhost.
 
+## Protección automática de cambios
+
+El workflow `Monthly report regression` ejecuta la comprobación `Monthly report PostgreSQL` en cada push y pull request, sin filtros de rutas. Usa Node.js 22, como el Dockerfile de producción, y PostgreSQL 16 temporal; instala el lockfile y ejecuta todas las pruebas de reportes, incluida la integración con esquema y Excel reales. No necesita secretos ni credenciales de producción; el correo es un doble local.
+
+El comando `pnpm test:reports:postgres` exige una URL PostgreSQL local de pruebas y termina con error si falta o apunta a un servidor externo. Así, una configuración incompleta no puede aprobar la comprobación omitiendo la integración. También devuelve el fallo de Vitest al workflow.
+
+La comprobación debe configurarse como requisito de `main`, conservando las demás protecciones y su aplicación a administradores. Para publicar directamente, primero se sube el commit a una rama de trabajo y se espera la aprobación de la comprobación sobre ese mismo SHA; después puede adelantarse `main`. Un nuevo commit necesita su propia comprobación. OCI continúa desplegando únicamente `main`.
+
+Validación de la protección: las 30 pruebas de reportes pasaron con PostgreSQL local. Al reproducir temporalmente la consulta original con `ld.id`, el mismo comando obligatorio terminó con código 1 por `column ld.id does not exist`; después se restauró el código correcto. También se verificó que rechaza la falta de URL y los hosts externos.
+
 ## Recuperación del período pendiente
 
 Después de confirmar el commit en `/api/deployment/commit`, ejecutar el servicio mensual instalado sin `force`. La clave única `2027-01` evita reenviar una entrega ya registrada. Comprobar el resultado del servicio, el registro de entrega, el historial de exportación y que no queden enviados visibles anteriores al 1 de enero a las 17:00 UTC. La confirmación SMTP acredita aceptación por el servidor, no lectura ni recepción final en el buzón.
